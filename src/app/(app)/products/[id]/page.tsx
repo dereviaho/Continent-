@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { categoryName } from "@/lib/i18n/core";
 import { fetchAlerts, fetchPurchaseLines } from "@/lib/analytics";
-import { comparePrices } from "@/lib/analytics-core";
+import { comparePrices, totalOf } from "@/lib/analytics-core";
 import { parsePeriod } from "@/lib/periods";
 import { formatMoney, formatNumber } from "@/lib/money";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -79,7 +79,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         <StatCard label={t("prod.currentPrice")} value={p.current_price ? `${formatMoney(p.current_price, locale)}/${p.base_unit}` : "—"} hint={formatDate(p.current_price_date, locale)} />
         <StatCard label={t("dash.priceIncreases")} value={alerts.filter((a) => a.direction === "increase").length} tone="red" />
         <StatCard label={t("an.decreases")} value={alerts.filter((a) => a.direction === "decrease").length} tone="green" />
-        <StatCard label={t("rest.purchases")} value={formatMoney(lines.reduce((a, l) => a + Number(l.line_total), 0), locale)} />
+        <StatCard label={t("rest.purchases")} value={formatMoney(totalOf(lines), locale)} />
       </div>
       <PeriodFilter base={`/products/${id}`} sp={sp} period={period} from={from} to={to} t={t} />
       <Card className="mb-4">

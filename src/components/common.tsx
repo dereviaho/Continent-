@@ -21,7 +21,7 @@ export function StatCard({ label, value, hint, tone, href }: { label: string; va
   const body = (
     <div className={cn("h-full rounded-[var(--radius-card)] border border-line bg-white p-4 transition", href && "hover:border-graphite/30")}>
       <div className="text-xs font-medium text-muted">{label}</div>
-      <div className={cn("mt-2 text-xl font-semibold tracking-tight tabular sm:text-2xl", tone === "red" && "text-up", tone === "green" && "text-down", tone === "yellow" && "text-yellow-700")}>{value}</div>
+      <div className={cn("mt-2 text-lg font-semibold tracking-tight tabular sm:text-2xl", tone === "red" && "text-up", tone === "green" && "text-down", tone === "yellow" && "text-yellow-700")}>{value}</div>
       {hint ? <div className="mt-1 text-xs text-muted">{hint}</div> : null}
     </div>
   );

@@ -49,7 +49,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       />
       <PeriodFilter base="/invoices" sp={sp} period={f.period} from={f.from} to={f.to} t={t} />
 
-      <form className="mb-4 grid gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 sm:grid-cols-2 lg:grid-cols-6" action="/invoices">
+      <details className="group mb-4" open={Boolean(f.q || f.product || f.restaurant || f.supplier || f.status || f.payment || f.amountFrom || f.amountTo) || undefined}>
+      <summary className="mb-2 flex cursor-pointer list-none items-center justify-between rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium md:hidden">
+        <span className="flex items-center gap-2"><Search className="size-4" /> {t("common.search")} · {t("common.filter")}</span>
+        <span className="text-muted group-open:rotate-180">▾</span>
+      </summary>
+      <form className="hidden gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 group-open:grid sm:grid-cols-2 md:grid lg:grid-cols-6" action="/invoices">
         {["period", "from", "to"].map((k) => (typeof sp[k] === "string" ? <input key={k} type="hidden" name={k} value={sp[k] as string} /> : null))}
         <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
@@ -83,6 +88,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <Link href="/invoices" className={buttonVariants({ variant: "ghost" })}>{t("common.reset")}</Link>
         </div>
       </form>
+      </details>
 
       <Card className="overflow-hidden">
         {rows.length === 0 ? <EmptyState text={t("inv.empty")} /> : (

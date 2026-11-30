@@ -1,7 +1,8 @@
 import "server-only";
 import { env } from "@/lib/env";
 
-const API = "https://api.telegram.org";
+// Адреса можна перевизначити для тестів (TELEGRAM_API_URL)
+const api = () => process.env.TELEGRAM_API_URL ?? "https://api.telegram.org";
 
 export function escapeHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -9,7 +10,7 @@ export function escapeHtml(s: string) {
 
 async function call<T>(method: string, body: Record<string, unknown>): Promise<T> {
   if (!env.telegramToken) throw new Error("telegram_not_configured");
-  const res = await fetch(`${API}/bot${env.telegramToken}/${method}`, {
+  const res = await fetch(`${api()}/bot${env.telegramToken}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
