@@ -1,0 +1,62 @@
+import { apiRoute, ApiError, dbError, parseJson, uuid } from "@/lib/api";
+import { createClient } from "@/lib/supabase/server";
+import { confirmSchema } from "@/lib/validation/invoice";
+import { checkInvoiceMath } from "@/lib/invoice-math";
+import { normalizeEdrpou, normalizeUnit } from "@/lib/normalize";
+import { notifyInvoiceEvent, notifyPriceIncreases } from "@/lib/notifications";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * Підтвердження (або редагування підтвердженої) накладної.
+ * Уся робота з БД — в одній транзакції (RPC confirm_invoice). Права перевіряються в БД від імені користувача.
+ */
+export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", rateLimit: { limit: 60, windowSec: 300, key: "confirm" } }, async (req, { params, session }) => {
+  const id = uuid.parse(params.id);
+  const body = await parseJson(req, confirmSchema);
+  const edrpouRaw = body.supplier.edrpou?.replace(/\D/g, "") ?? "";
+  const edrpou = normalizeEdrpou(edrpouRaw);
+  if (edrpouRaw && !edrpou) throw new ApiError(422, "edrpou_invalid");
+
+  const items = body.items.map((it) => ({ ...it, unit: normalizeUnit(it.unit) }));
+  const admin = createAdminClient();
+  const { data: tol } = await admin.from("settings").select("value").eq("organization_id", session.organizationId).eq("key", "math_tolerance").maybeSingle();
+  const mathIssues = checkInvoiceMath({
+    items,
+    subtotal: body.subtotal,
+    vat_amount: body.vat_amount,
+    total_amount: body.total_amount,
+    prices_include_vat: body.prices_include_vat,
+  }, Number(tol?.value ?? 0.05) || 0.05);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("confirm_invoice", {
+    p_invoice_id: id,
+    p_expected_version: body.version,
+    p_data: {
+      supplier: { id: body.supplier.id ?? null, name: body.supplier.name, edrpou },
+      invoice_number: body.invoice_number,
+      invoice_date: body.invoice_date,
+      subtotal: body.subtotal,
+      vat_amount: body.vat_amount,
+      total_amount: body.total_amount,
+      vat_rate: body.vat_rate,
+      prices_include_vat: body.prices_include_vat,
+      due_date: body.due_date,
+      review_comment: body.review_comment,
+      edit_reason: body.edit_reason,
+      math_issues: mathIssues,
+      items,
+    },
+  });
+  if (error) {
+    if (error.message.includes("duplicate_invoice")) {
+      await admin.from("invoices").update({ is_duplicate_suspect: true, duplicate_of: error.details || null }).eq("id", id).neq("status", "confirmed");
+      await notifyInvoiceEvent("duplicate_invoice", id);
+    }
+    dbError(error);
+  }
+
+  await notifyPriceIncreases(id);
+  if (mathIssues.length > 0) await notifyInvoiceEvent("amount_mismatch", id);
+  return { ok: true, result: data, math_issues: mathIssues };
+});

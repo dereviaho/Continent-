@@ -1,0 +1,312 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AlertTriangle, ArrowLeft, FileText, Loader2, Sparkles } from "lucide-react";
+import { requireSession } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/server";
+import { getT } from "@/lib/i18n/server";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, Td, Th, Tr } from "@/components/ui/table";
+import { Money, PaymentBadge, PriceDelta, StatusBadge } from "@/components/common";
+import { InvoiceEditor, type EditorInitial, type EditorItem } from "@/components/invoices/invoice-editor";
+import { ConfirmedEditToggle, DeleteInvoiceButton, RecognitionPoller, RetryButton } from "@/components/invoices/invoice-client";
+import { PaymentsPanel } from "@/components/invoices/payments-panel";
+import type { Extraction } from "@/lib/ai/schema";
+import type { LineSuggestion } from "@/lib/ai/matching";
+import { formatMoney, formatNumber } from "@/lib/money";
+import { formatDate, formatDateTime } from "@/lib/utils";
+
+type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
+
+interface ItemRow {
+  id: string; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
+  line_total: string; vat_rate: string | null; package_size: string | null; products: { name: string; base_unit: string } | null;
+}
+
+export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const session = await requireSession();
+  const { t, locale } = await getT();
+  const supabase = await createClient();
+
+  const { data: inv } = await supabase
+    .from("invoices")
+    .select("*, restaurants(name), suppliers(id, name, edrpou), uploader:users!invoices_uploaded_by_fkey(full_name), confirmer:users!invoices_confirmed_by_fkey(full_name)")
+    .eq("id", id)
+    .maybeSingle();
+  if (!inv) notFound();
+
+  const orgWide = can(session.role, "viewFinance");
+  const [{ data: files }, { data: items }, { data: alerts }, { data: categories }, { data: suppliers }, { data: settings }, payments, { data: revisions }] = await Promise.all([
+    supabase.from("invoice_files").select("id, original_name, mime_type, size_bytes, page_no").eq("invoice_id", id).order("page_no"),
+    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, products(name, base_unit)").eq("invoice_id", id).order("line_no"),
+    supabase.from("price_alerts").select("id, invoice_item_id, previous_price, new_price, diff, diff_pct, direction, previous_date, previous_invoice_id, unit, products(name)").eq("invoice_id", id),
+    supabase.from("product_categories").select("id, code, name").eq("is_archived", false).order("sort_order"),
+    supabase.from("suppliers").select("id, name, edrpou").eq("is_archived", false).order("name").limit(2000),
+    supabase.from("settings").select("key, value").in("key", ["math_tolerance"]),
+    orgWide ? supabase.from("payments").select("id, amount, paid_at, method, comment").eq("invoice_id", id).order("paid_at") : Promise.resolve({ data: [] }),
+    supabase.from("invoice_revisions").select("id, revision, reason, created_at, changed_by, users(full_name)").eq("invoice_id", id).order("revision", { ascending: false }),
+  ]);
+  const tolerance = Number(settings?.find((s) => s.key === "math_tolerance")?.value ?? 0.05) || 0.05;
+  const rec = inv.recognition as Recognition;
+  const supplier = inv.suppliers as { id: string; name: string; edrpou: string | null } | null;
+  const restaurant = (inv.restaurants as { name: string } | null)?.name ?? "—";
+  const itemRows = (items ?? []) as unknown as ItemRow[];
+  const cats = categories ?? [];
+  const sups = suppliers ?? [];
+  const otherCat = cats.find((c) => c.code === "other")?.id ?? "";
+
+  // Початкові дані редактора
+  const fromRecognition = (): EditorInitial => {
+    const x = rec?.extraction;
+    const matches = rec?.matches ?? [];
+    const v = (f?: { value: string | null }) => f?.value ?? "";
+    const c = (f?: { confidence: number }) => (f ? f.confidence : undefined);
+    const editorItems: EditorItem[] = (x?.items ?? []).map((it, i) => {
+      const m = matches.find((mm) => mm.line === i + 1);
+      // ІІ-пропозиція з низькою впевненістю не вибирається автоматично — лише підказка
+      const auto = m?.product_id && (m.source !== "ai" || m.confidence >= 0.9) ? m : null;
+      const cand = auto ? m!.candidates.find((cc) => cc.id === auto.product_id) : null;
+      return {
+        key: `r${i}`,
+        name_raw: v(it.name), quantity: v(it.quantity), unit: v(it.unit) || "шт", unit_price: v(it.unit_price), line_total: v(it.line_total),
+        package_size: v(it.package_size), vat_rate: v(it.vat_rate),
+        product: { product_id: auto?.product_id ?? null, product_label: cand?.name ?? null, product_unit: cand?.unit ?? null },
+        suggestion: m ? { source: m.source, confidence: m.confidence, reason: m.reason, candidates: m.candidates, product_id: m.product_id } : null,
+        newCategoryId: otherCat,
+        conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total) },
+      };
+    });
+    const known = rec?.supplier_id ? sups.find((s) => s.id === rec.supplier_id) : null;
+    return {
+      supplier: { id: known?.id ?? null, name: known?.name ?? v(x?.supplier_name), edrpou: v(x?.supplier_edrpou) || known?.edrpou || "" },
+      invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), vat_amount: v(x?.vat_amount),
+      total_amount: v(x?.total_amount), vat_rate: v(x?.vat_rate), prices_include_vat: x?.prices_include_vat?.value ?? true,
+      due_date: inv.due_date ?? "", review_comment: inv.review_comment ?? "",
+      items: editorItems.length ? editorItems : [{ key: "n0", name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: otherCat, conf: {} }],
+      conf: x ? {
+        supplier_name: c(x.supplier_name), supplier_edrpou: x.supplier_edrpou.value ? c(x.supplier_edrpou) : undefined, invoice_number: c(x.invoice_number),
+        invoice_date: c(x.invoice_date), subtotal: x.subtotal.value ? c(x.subtotal) : undefined, vat_amount: x.vat_amount.value ? c(x.vat_amount) : undefined, total_amount: c(x.total_amount),
+      } : {},
+    };
+  };
+
+  const fromConfirmed = (): EditorInitial => ({
+    supplier: { id: supplier?.id ?? null, name: supplier?.name ?? inv.supplier_name_raw ?? "", edrpou: supplier?.edrpou ?? "" },
+    invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "", subtotal: inv.subtotal ?? "", vat_amount: inv.vat_amount ?? "",
+    total_amount: inv.total_amount ?? "", vat_rate: inv.vat_rate ?? "", prices_include_vat: inv.prices_include_vat, due_date: inv.due_date ?? "",
+    review_comment: inv.review_comment ?? "",
+    items: itemRows.map((it) => ({
+      key: it.id, name_raw: it.name_raw, quantity: String(Number(it.quantity)), unit: it.unit, unit_price: String(Number(it.unit_price)),
+      line_total: it.line_total, package_size: it.package_size ?? "", vat_rate: it.vat_rate ?? "",
+      product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null },
+      suggestion: null, newCategoryId: otherCat, conf: {},
+    })),
+    conf: {},
+  });
+
+  const status = inv.status as string;
+  const reviewable = ["pending_review", "needs_fix", "recognition_error", "uploaded"].includes(status) && status !== "recognizing";
+  const processing = status === "recognizing" || (status === "uploaded" && (files?.length ?? 0) > 0 && !rec);
+  const alertByItem = new Map((alerts ?? []).map((a) => [a.invoice_item_id, a]));
+  const canDelete = status !== "confirmed" && (orgWide || inv.uploaded_by === session.id);
+
+  return (
+    <div>
+      <Link href="/invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-graphite"><ArrowLeft className="size-4" /> {t("inv.title")}</Link>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {inv.invoice_number ? `№ ${inv.invoice_number}` : t("upload.title")}
+            {inv.invoice_date ? <span className="ml-2 text-base font-normal text-muted">{t("common.from").toLowerCase()} {formatDate(inv.invoice_date, locale)}</span> : null}
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <StatusBadge status={status} t={t} />
+            {status === "confirmed" && orgWide ? <PaymentBadge status={inv.payment_status} t={t} /> : null}
+            <span>{restaurant}</span>
+            {supplier ? <><span>·</span><Link className="hover:text-graphite" href={orgWide ? `/suppliers/${supplier.id}` : "#"}>{supplier.name}</Link></> : null}
+            {inv.total_amount ? <><span>·</span><Money value={inv.total_amount} locale={locale} className="font-medium text-graphite" /></> : null}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {canDelete ? <DeleteInvoiceButton invoiceId={id} /> : null}
+        </div>
+      </div>
+
+      {inv.is_demo_recognition && status !== "confirmed" ? (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-doubt-line bg-doubt px-4 py-3 text-sm text-yellow-900">
+          <Sparkles className="mt-0.5 size-4 shrink-0" /> {t("inv.demoRecognition")}
+        </div>
+      ) : null}
+      {inv.is_duplicate_suspect && status !== "confirmed" ? (
+        <div className="mb-4 flex items-start gap-2 rounded-xl bg-up-soft px-4 py-3 text-sm text-up">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>{t("inv.duplicateWarn")}{inv.duplicate_of ? <> — <Link className="underline" href={`/invoices/${inv.duplicate_of}`}>{t("common.open")}</Link></> : null}</span>
+        </div>
+      ) : null}
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          {processing ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+                <Loader2 className="size-8 animate-spin text-muted" />
+                <div className="font-medium">{t("status.recognizing")}</div>
+                <p className="max-w-sm text-sm text-muted">{t("inv.recognizingHint")}</p>
+                <RecognitionPoller invoiceId={id} />
+              </CardContent>
+            </Card>
+          ) : status === "confirmed" ? (
+            <ConfirmedEditToggle invoiceId={id} version={inv.version} initial={fromConfirmed()} tolerance={tolerance} categories={cats} suppliers={sups}
+              canEdit={can(session.role, "editConfirmedInvoices")}>
+              <Card>
+                <CardHeader><CardTitle>{t("inv.items")}</CardTitle></CardHeader>
+                <CardContent className="px-0 pb-2">
+                  <Table>
+                    <thead><tr><Th>#</Th><Th>{t("inv.itemName")}</Th><Th className="text-right">{t("inv.qty")}</Th><Th className="text-right">{t("inv.price")}</Th><Th className="text-right">{t("inv.lineTotal")}</Th><Th className="text-right">{t("inv.priceChanges")}</Th></tr></thead>
+                    <tbody>
+                      {itemRows.map((it) => {
+                        const a = alertByItem.get(it.id);
+                        return (
+                          <Tr key={it.id}>
+                            <Td className="text-muted">{it.line_no}</Td>
+                            <Td>
+                              {it.product_id ? <Link href={orgWide ? `/products/${it.product_id}` : "#"} className="font-medium hover:underline">{it.products?.name}</Link> : it.name_raw}
+                              {it.products?.name && it.products.name !== it.name_raw ? <div className="text-xs text-muted">{it.name_raw}</div> : null}
+                            </Td>
+                            <Td className="text-right">{formatNumber(it.quantity, locale)} {it.unit}</Td>
+                            <Td className="text-right">{formatMoney(it.unit_price, locale)}</Td>
+                            <Td className="text-right font-medium">{formatMoney(it.line_total, locale)}</Td>
+                            <Td className="text-right">
+                              {a ? (
+                                <div>
+                                  <div className="text-xs text-muted">{formatMoney(a.previous_price, locale)} → {formatMoney(a.new_price, locale)}</div>
+                                  <PriceDelta diff={a.diff} pct={a.diff_pct} locale={locale} />
+                                </div>
+                              ) : <span className="text-muted">—</span>}
+                            </Td>
+                          </Tr>
+                        );
+                      })}
+                    </tbody>
+                  </Table>
+                  <dl className="ml-auto mt-3 grid max-w-xs grid-cols-2 gap-x-4 gap-y-1 px-5 text-sm">
+                    {inv.subtotal ? <><dt className="text-muted">{t("inv.subtotal")}</dt><dd className="text-right tabular">{formatMoney(inv.subtotal, locale)}</dd></> : null}
+                    {inv.vat_amount ? <><dt className="text-muted">{t("inv.vat")}</dt><dd className="text-right tabular">{formatMoney(inv.vat_amount, locale)}</dd></> : null}
+                    <dt className="font-medium">{t("inv.grandTotal")}</dt><dd className="text-right font-semibold tabular">{formatMoney(inv.total_amount, locale)}</dd>
+                  </dl>
+                  {(inv.math_issues as unknown[])?.length ? (
+                    <div className="mx-5 mt-3 rounded-lg bg-up-soft px-3 py-2 text-xs text-up">
+                      {t("inv.mathIssues")}: {(inv.math_issues as { code: string }[]).map((m) => t(`inv.issue.${m.code}`, m as unknown as Record<string, string>)).join("; ")}
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </ConfirmedEditToggle>
+          ) : (
+            <div>
+              {status === "recognition_error" ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-up-soft px-4 py-3 text-sm text-up">
+                  <span>{t(`ai.${inv.recognition_error ?? "generic"}`) !== `ai.${inv.recognition_error}` ? t(`ai.${inv.recognition_error}`) : t("ai.generic")} {t("inv.errorHint")}</span>
+                  {files?.length ? <RetryButton invoiceId={id} /> : null}
+                </div>
+              ) : null}
+              {reviewable ? (
+                <>
+                  <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
+                  <InvoiceEditor invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
+                    canMarkFix={status === "pending_review"} tolerance={tolerance} />
+                </>
+              ) : null}
+            </div>
+          )}
+        </div>
+
+        <aside className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>{t("inv.original")}</CardTitle></CardHeader>
+            <CardContent>
+              {!files?.length ? <p className="text-sm text-muted">—</p> : (
+                <div className="grid grid-cols-2 gap-2">
+                  {files.map((f) => (
+                    <a key={f.id} href={`/api/invoices/${id}/files/${f.id}`} target="_blank" rel="noopener noreferrer"
+                      className="group relative block aspect-[3/4] overflow-hidden rounded-xl border border-line bg-canvas">
+                      {f.mime_type.startsWith("image/") && !/heic|heif/.test(f.mime_type) ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`/api/invoices/${id}/files/${f.id}`} alt={f.original_name} className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <div className="flex h-full flex-col items-center justify-center gap-1 p-2 text-center text-xs text-muted"><FileText className="size-7" /><span className="line-clamp-3 break-all">{f.original_name}</span></div>
+                      )}
+                      <span className="absolute left-1.5 top-1.5 rounded-md bg-graphite/80 px-1.5 text-[11px] text-white">{f.page_no}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {rec?.extraction && status !== "confirmed" ? (
+            <Card>
+              <CardHeader><CardTitle>{t("inv.confidence")}</CardTitle><span className="text-sm font-semibold tabular">{Math.round((Number(inv.recognition_confidence) || 0) * 100)}%</span></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div className="text-xs text-muted">{inv.ai_provider} · {inv.ai_model}{rec.extraction.handwritten ? " · ✍︎" : ""}</div>
+                {rec.extraction.doubts?.length ? (
+                  <div>
+                    <div className="mb-1 text-xs font-medium text-muted">{t("inv.aiDoubts")}</div>
+                    <ul className="list-disc space-y-1 pl-4 text-yellow-900">{rec.extraction.doubts.map((d, i) => <li key={i}>{d}</li>)}</ul>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {status === "confirmed" && orgWide ? (
+            <Card>
+              <CardHeader><CardTitle>{t("fin.payments")}</CardTitle></CardHeader>
+              <CardContent>
+                <PaymentsPanel invoiceId={id} total={inv.total_amount ?? "0"} paid={inv.paid_amount} payments={(payments.data ?? []) as never}
+                  accountingComment={inv.accounting_comment} dueDate={inv.due_date} />
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <Card>
+            <CardContent className="space-y-2 text-sm">
+              <Meta label={t("inv.restaurant")} value={restaurant} />
+              <Meta label={t("inv.uploadedBy")} value={`${(inv.uploader as { full_name: string } | null)?.full_name ?? "—"} · ${formatDateTime(inv.created_at, locale)}`} />
+              {inv.confirmed_at ? <Meta label={t("inv.confirmedBy")} value={`${(inv.confirmer as { full_name: string } | null)?.full_name ?? "—"} · ${formatDateTime(inv.confirmed_at, locale)}`} /> : null}
+              {inv.review_comment ? <Meta label={t("inv.reviewComment")} value={inv.review_comment} /> : null}
+              {inv.accounting_comment && orgWide ? <Meta label={t("inv.accountingComment")} value={inv.accounting_comment} /> : null}
+            </CardContent>
+          </Card>
+
+          {revisions?.length ? (
+            <Card>
+              <CardHeader><CardTitle>{t("inv.history")}</CardTitle></CardHeader>
+              <CardContent>
+                <ul className="space-y-2 text-sm">
+                  {revisions.map((r) => (
+                    <li key={r.id} className="rounded-lg bg-canvas px-3 py-2">
+                      <div className="font-medium">{t("inv.revision")} {r.revision} · {formatDateTime(r.created_at, locale)}</div>
+                      <div className="text-xs text-muted">{(r.users as unknown as { full_name: string } | null)?.full_name ?? "—"}{r.reason ? ` · ${r.reason}` : ""}</div>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Meta({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="text-muted">{label}</span>
+      <span className="text-right">{value}</span>
+    </div>
+  );
+}

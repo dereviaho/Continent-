@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { can, navForRole } from "@/lib/permissions";
+
+describe("ролі та права", () => {
+  it("керівник має повний доступ", () => {
+    for (const c of ["manageEmployees", "viewAudit", "manageRestaurants", "managePayments", "exportData", "editConfirmedInvoices"] as const) {
+      expect(can("owner", c)).toBe(true);
+    }
+    expect(navForRole("owner")).toHaveLength(10);
+  });
+  it("бухгалтер: фінанси й довідники, але не співробітники та журнал", () => {
+    expect(can("accountant", "managePayments")).toBe(true);
+    expect(can("accountant", "manageSuppliers")).toBe(true);
+    expect(can("accountant", "exportData")).toBe(true);
+    expect(can("accountant", "manageEmployees")).toBe(false);
+    expect(can("accountant", "viewAudit")).toBe(false);
+  });
+  it("адміністратор ресторану: лише завантаження й підтвердження", () => {
+    expect(can("restaurant_admin", "uploadInvoices")).toBe(true);
+    expect(can("restaurant_admin", "confirmInvoices")).toBe(true);
+    expect(can("restaurant_admin", "viewFinance")).toBe(false);
+    expect(can("restaurant_admin", "managePayments")).toBe(false);
+    expect(can("restaurant_admin", "viewAllRestaurants")).toBe(false);
+    expect(can("restaurant_admin", "editConfirmedInvoices")).toBe(false);
+    expect(navForRole("restaurant_admin").map((n) => n.key)).toEqual(["dashboard", "invoices", "notifications", "settings"]);
+  });
+  it("без ролі — без прав", () => {
+    expect(can(null, "uploadInvoices")).toBe(false);
+  });
+});

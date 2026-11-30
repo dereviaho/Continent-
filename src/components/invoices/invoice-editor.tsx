@@ -1,0 +1,298 @@
+"use client";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, CheckCircle2, Loader2, Plus, Trash2, Wrench } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select, Textarea } from "@/components/ui/input";
+import { useT } from "@/lib/i18n/client";
+import { useToast } from "@/components/toast";
+import { api, ClientApiError, errorText } from "@/lib/client-api";
+import { checkInvoiceMath, type MathIssue } from "@/lib/invoice-math";
+import { categoryName } from "@/lib/i18n/core";
+import { cn } from "@/lib/utils";
+import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
+
+export const LOW_CONF = 0.8;
+
+export interface EditorItem {
+  key: string;
+  name_raw: string;
+  quantity: string;
+  unit: string;
+  unit_price: string;
+  line_total: string;
+  package_size: string;
+  vat_rate: string;
+  product: PickerValue;
+  suggestion?: Suggestion | null;
+  newCategoryId: string;
+  conf: Partial<Record<"name" | "quantity" | "unit" | "unit_price" | "line_total", number>>;
+}
+
+export interface EditorInitial {
+  supplier: { id: string | null; name: string; edrpou: string };
+  invoice_number: string;
+  invoice_date: string;
+  subtotal: string;
+  vat_amount: string;
+  total_amount: string;
+  vat_rate: string;
+  prices_include_vat: boolean;
+  due_date: string;
+  review_comment: string;
+  items: EditorItem[];
+  conf: Partial<Record<"supplier_name" | "supplier_edrpou" | "invoice_number" | "invoice_date" | "subtotal" | "vat_amount" | "total_amount", number>>;
+}
+
+const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "бан", "пач"];
+
+export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel }: {
+  invoiceId: string;
+  version: number;
+  initial: EditorInitial;
+  mode: "confirm" | "edit";
+  categories: { id: string; code: string | null; name: string }[];
+  suppliers: { id: string; name: string; edrpou: string | null }[];
+  canMarkFix: boolean;
+  tolerance: number;
+  onCancel?: () => void;
+}) {
+  const { t } = useT();
+  const toast = useToast();
+  const router = useRouter();
+  const [s, setS] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [editReason, setEditReason] = useState("");
+  const [dupOf, setDupOf] = useState<string | null>(null);
+  const defaultCat = categories.find((c) => c.code === "other")?.id ?? "";
+
+  const mathIssues: MathIssue[] = useMemo(
+    () => checkInvoiceMath({ items: s.items, subtotal: s.subtotal, vat_amount: s.vat_amount, total_amount: s.total_amount, prices_include_vat: s.prices_include_vat }, tolerance),
+    [s, tolerance],
+  );
+  const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch").map((i) => (i as { line: number }).line));
+
+  const doubt = (conf: number | undefined, value: string | null | undefined) => conf !== undefined && (conf < LOW_CONF || !value);
+  const lowCount =
+    Object.entries(s.conf).filter(([k, c]) => doubt(c, (k === "supplier_name" ? s.supplier.name : k === "supplier_edrpou" ? s.supplier.edrpou : (s as unknown as Record<string, string>)[k]))).length +
+    s.items.reduce((acc, it) => acc + Object.entries(it.conf).filter(([k, c]) => doubt(c, (it as unknown as Record<string, string>)[k === "name" ? "name_raw" : k])).length, 0);
+
+  function setItem(i: number, patch: Partial<EditorItem>) {
+    setS((prev) => ({ ...prev, items: prev.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
+  }
+
+  function chooseSupplier(name: string) {
+    const found = suppliers.find((x) => x.name === name);
+    setS((p) => ({ ...p, supplier: found ? { id: found.id, name: found.name, edrpou: found.edrpou ?? "" } : { ...p.supplier, id: null, name } }));
+  }
+
+  async function confirm() {
+    if (mode === "edit" && !editReason.trim()) {
+      toast(`${t("inv.editReason")}: ${t("common.required")}`, "error");
+      return;
+    }
+    setBusy(true);
+    setDupOf(null);
+    try {
+      await api(`/api/invoices/${invoiceId}/confirm`, {
+        body: {
+          version,
+          supplier: { id: s.supplier.id, name: s.supplier.name, edrpou: s.supplier.edrpou || null },
+          invoice_number: s.invoice_number,
+          invoice_date: s.invoice_date,
+          subtotal: s.subtotal || null,
+          vat_amount: s.vat_amount || null,
+          total_amount: s.total_amount,
+          vat_rate: s.vat_rate || null,
+          prices_include_vat: s.prices_include_vat,
+          due_date: s.due_date || null,
+          review_comment: s.review_comment || null,
+          edit_reason: mode === "edit" ? editReason : null,
+          items: s.items.map((it) => ({
+            name_raw: it.name_raw,
+            product_id: it.product.product_id,
+            new_product: it.product.product_id ? null : { name: it.name_raw, category_id: it.newCategoryId || null, unit: it.unit },
+            quantity: it.quantity,
+            unit: it.unit,
+            unit_price: it.unit_price,
+            line_total: it.line_total,
+            vat_rate: it.vat_rate || null,
+            package_size: it.package_size || null,
+            confidence: Object.keys(it.conf).length ? it.conf : null,
+          })),
+        },
+      });
+      toast(t("inv.confirmed"));
+      onCancel?.();
+      router.refresh();
+    } catch (e) {
+      if (e instanceof ClientApiError && e.code === "duplicate_invoice") {
+        setDupOf(typeof e.details === "string" ? e.details : null);
+        toast(t("inv.duplicateError"), "error");
+      } else if (e instanceof ClientApiError && e.code === "version_conflict") {
+        toast(t("inv.versionConflict"), "error");
+      } else if (e instanceof ClientApiError && e.code === "validation_error") {
+        toast(t("err.validation_error"), "error");
+      } else {
+        toast(errorText(t, e), "error");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markFix() {
+    setBusy(true);
+    try {
+      await api(`/api/invoices/${invoiceId}`, { method: "PATCH", body: { status: "needs_fix", review_comment: s.review_comment || null } });
+      router.refresh();
+    } catch (e) {
+      toast(errorText(t, e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {lowCount > 0 ? (
+        <div className="flex items-start gap-2 rounded-xl border border-doubt-line bg-doubt px-4 py-3 text-sm text-yellow-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>{t("inv.fieldsLowConfidence")}: <b>{lowCount}</b>. {t("inv.reviewHint")}</span>
+        </div>
+      ) : null}
+      {dupOf ? (
+        <div className="rounded-xl bg-up-soft px-4 py-3 text-sm text-up">
+          {t("inv.duplicateError")} <Link className="underline" href={`/invoices/${dupOf}`}>{t("common.open")}</Link>
+        </div>
+      ) : null}
+
+      {/* Реквізити */}
+      <div className="grid gap-3 rounded-[var(--radius-card)] border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label={t("inv.supplier")} className="sm:col-span-2">
+          <Input list="suppliers-list" value={s.supplier.name} doubt={doubt(s.conf.supplier_name, s.supplier.name)} onChange={(e) => chooseSupplier(e.target.value)} required />
+          <datalist id="suppliers-list">{suppliers.map((x) => <option key={x.id} value={x.name}>{x.edrpou ?? ""}</option>)}</datalist>
+        </Field>
+        <Field label={t("inv.edrpou")}>
+          <Input inputMode="numeric" value={s.supplier.edrpou} doubt={doubt(s.conf.supplier_edrpou, s.supplier.edrpou)}
+            onChange={(e) => setS({ ...s, supplier: { ...s.supplier, edrpou: e.target.value.replace(/\D/g, "").slice(0, 10) } })} />
+        </Field>
+        <Field label={t("inv.number")}>
+          <Input value={s.invoice_number} doubt={doubt(s.conf.invoice_number, s.invoice_number)} onChange={(e) => setS({ ...s, invoice_number: e.target.value })} required />
+        </Field>
+        <Field label={t("inv.date")}>
+          <Input type="date" value={s.invoice_date} doubt={doubt(s.conf.invoice_date, s.invoice_date)} onChange={(e) => setS({ ...s, invoice_date: e.target.value })} required />
+        </Field>
+        <Field label={t("inv.subtotal")}>
+          <Input inputMode="decimal" value={s.subtotal} doubt={doubt(s.conf.subtotal, s.subtotal)} onChange={(e) => setS({ ...s, subtotal: e.target.value })} />
+        </Field>
+        <Field label={t("inv.vat")}>
+          <Input inputMode="decimal" value={s.vat_amount} doubt={doubt(s.conf.vat_amount, s.vat_amount)} onChange={(e) => setS({ ...s, vat_amount: e.target.value })} />
+        </Field>
+        <Field label={t("inv.grandTotal")}>
+          <Input inputMode="decimal" value={s.total_amount} doubt={doubt(s.conf.total_amount, s.total_amount) || !s.total_amount} className="font-semibold" onChange={(e) => setS({ ...s, total_amount: e.target.value })} required />
+        </Field>
+        <Field label={t("inv.vatRate")}>
+          <Input inputMode="decimal" value={s.vat_rate} onChange={(e) => setS({ ...s, vat_rate: e.target.value })} />
+        </Field>
+        <Field label={t("inv.dueDate")}>
+          <Input type="date" value={s.due_date} onChange={(e) => setS({ ...s, due_date: e.target.value })} />
+        </Field>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm">
+          <input type="checkbox" className="size-4 accent-[#24272B]" checked={s.prices_include_vat} onChange={(e) => setS({ ...s, prices_include_vat: e.target.checked })} />
+          {t("inv.pricesIncludeVat")}
+        </label>
+      </div>
+
+      {/* Позиції */}
+      <div className="rounded-[var(--radius-card)] border border-line bg-white">
+        <div className="flex items-center justify-between px-4 pt-4">
+          <h3 className="text-[15px] font-semibold">{t("inv.items")} · {s.items.length}</h3>
+        </div>
+        <ul className="divide-y divide-line">
+          {s.items.map((it, i) => (
+            <li key={it.key} className={cn("grid grid-cols-12 gap-2 px-4 py-3", lineIssues.has(i + 1) && "bg-up-soft/50")}>
+              <div className="col-span-12 sm:col-span-6">
+                <span className="mb-1 block text-[11px] text-muted">{i + 1}. {t("inv.itemName")}</span>
+                <Input value={it.name_raw} doubt={doubt(it.conf.name, it.name_raw)} onChange={(e) => setItem(i, { name_raw: e.target.value })} className="h-9" />
+              </div>
+              <div className="col-span-12 sm:col-span-6">
+                <span className="mb-1 block text-[11px] text-muted">{t("inv.linkProduct")}</span>
+                <ProductPicker value={it.product} suggestion={it.suggestion} onChange={(v) => setItem(i, { product: v })} />
+                {!it.product.product_id ? (
+                  <Select className="mt-1 h-8 text-xs" value={it.newCategoryId || defaultCat} onChange={(e) => setItem(i, { newCategoryId: e.target.value })} aria-label={t("inv.category")}>
+                    {categories.map((c) => <option key={c.id} value={c.id}>{categoryName(t, c.code, c.name)}</option>)}
+                  </Select>
+                ) : null}
+              </div>
+              <div className="col-span-4 sm:col-span-3">
+                <span className="mb-1 block text-[11px] text-muted">{t("inv.qty")}</span>
+                <Input inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)} onChange={(e) => setItem(i, { quantity: e.target.value })} className="h-9" />
+              </div>
+              <div className="col-span-3 sm:col-span-2">
+                <span className="mb-1 block text-[11px] text-muted">{t("inv.unit")}</span>
+                <Input list="units-list" value={it.unit} doubt={doubt(it.conf.unit, it.unit)} onChange={(e) => setItem(i, { unit: e.target.value })} className="h-9" />
+              </div>
+              <div className="col-span-5 sm:col-span-3">
+                <span className="mb-1 block text-[11px] text-muted">{t("inv.price")}</span>
+                <Input inputMode="decimal" value={it.unit_price} doubt={doubt(it.conf.unit_price, it.unit_price)} onChange={(e) => setItem(i, { unit_price: e.target.value })} className="h-9" />
+              </div>
+              <div className="col-span-10 sm:col-span-3">
+                <span className="mb-1 block text-[11px] text-muted">{t("inv.lineTotal")}</span>
+                <Input inputMode="decimal" value={it.line_total} doubt={doubt(it.conf.line_total, it.line_total)} onChange={(e) => setItem(i, { line_total: e.target.value })} className={cn("h-9 font-medium", lineIssues.has(i + 1) && "border-up")} />
+              </div>
+              <div className="col-span-2 flex items-end justify-end sm:col-span-1">
+                <button type="button" onClick={() => setS({ ...s, items: s.items.filter((_, j) => j !== i) })} className="rounded-lg p-2 text-muted hover:bg-up-soft hover:text-up" aria-label={t("inv.removeLine")}>
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <datalist id="units-list">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+        <div className="p-4">
+          <Button type="button" variant="outline" size="sm" onClick={() => setS({ ...s, items: [...s.items, { key: crypto.randomUUID(), name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: defaultCat, conf: {} }] })}>
+            <Plus /> {t("inv.addLine")}
+          </Button>
+        </div>
+      </div>
+
+      {/* Математика */}
+      <div className={cn("rounded-[var(--radius-card)] border p-4 text-sm", mathIssues.length ? "border-up/30 bg-up-soft text-up" : "border-down/30 bg-down-soft text-down")}>
+        {mathIssues.length === 0 ? (
+          <span className="flex items-center gap-2"><CheckCircle2 className="size-4" /> {t("inv.mathOk")}</span>
+        ) : (
+          <div>
+            <div className="mb-1 flex items-center gap-2 font-medium"><AlertTriangle className="size-4" /> {t("inv.mathIssues")}</div>
+            <ul className="list-disc space-y-0.5 pl-6">
+              {mathIssues.map((m, i) => <li key={i}>{t(`inv.issue.${m.code}`, m as unknown as Record<string, string>)}</li>)}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-3 rounded-[var(--radius-card)] border border-line bg-white p-4 sm:grid-cols-2">
+        <Field label={t("inv.reviewComment")}>
+          <Textarea value={s.review_comment} onChange={(e) => setS({ ...s, review_comment: e.target.value })} rows={2} />
+        </Field>
+        {mode === "edit" ? (
+          <Field label={`${t("inv.editReason")} *`}>
+            <Textarea value={editReason} onChange={(e) => setEditReason(e.target.value)} rows={2} required />
+          </Field>
+        ) : null}
+      </div>
+
+      <div className="sticky bottom-20 z-10 flex flex-col gap-2 rounded-2xl border border-line bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:justify-end lg:bottom-4">
+        {mode === "edit" && onCancel ? <Button variant="ghost" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button> : null}
+        {mode === "confirm" && canMarkFix ? (
+          <Button variant="outline" onClick={markFix} disabled={busy}><Wrench /> {t("inv.markNeedsFix")}</Button>
+        ) : null}
+        <Button variant="success" size="lg" onClick={confirm} disabled={busy || !s.items.length}>
+          {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+          {busy ? t("inv.confirming") : mode === "edit" ? t("inv.saveChanges") : t("inv.confirm")}
+        </Button>
+      </div>
+    </div>
+  );
+}

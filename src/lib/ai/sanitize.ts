@@ -1,0 +1,40 @@
+import type { Extraction } from "./schema";
+import { normalizeEdrpou, normalizeUnit } from "@/lib/normalize";
+import { parseDecimal } from "@/lib/money";
+import { isIsoDate } from "@/lib/periods";
+
+export const LOW_CONFIDENCE = 0.8;
+
+function cleanNumber(v: string | null): string | null {
+  const d = parseDecimal(v);
+  return d && d.gte(0) ? d.toString() : null;
+}
+
+/** Нормалізація відповіді AI: формати чисел, дат, одиниць, ЄДРПОУ. Нічого не домислюється. */
+export function sanitizeExtraction(x: Extraction): Extraction {
+  const num = (f: { value: string | null; confidence: number }) => {
+    const v = cleanNumber(f.value);
+    return { value: v, confidence: v === null ? 0 : f.confidence };
+  };
+  const date = x.invoice_date.value && isIsoDate(x.invoice_date.value) ? x.invoice_date : { value: null, confidence: 0 };
+  const edrpou = normalizeEdrpou(x.supplier_edrpou.value);
+  return {
+    ...x,
+    supplier_edrpou: { value: edrpou, confidence: edrpou ? x.supplier_edrpou.confidence : 0 },
+    invoice_date: date,
+    subtotal: num(x.subtotal),
+    vat_amount: num(x.vat_amount),
+    total_amount: num(x.total_amount),
+    vat_rate: num(x.vat_rate),
+    items: x.items.map((it) => ({
+      ...it,
+      unit: { value: it.unit.value ? normalizeUnit(it.unit.value) : null, confidence: it.unit.confidence },
+      quantity: num(it.quantity),
+      unit_price: num(it.unit_price),
+      line_total: num(it.line_total),
+      vat_rate: num(it.vat_rate),
+      package_size: num(it.package_size),
+    })),
+  };
+}
+

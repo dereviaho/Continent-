@@ -1,0 +1,15 @@
+import { Bell, Building2, FileText, Home, LineChart, Package, Settings, Truck, Users, Wallet } from "lucide-react";
+import type { NavKey } from "@/lib/permissions";
+
+export const NAV_ICONS: Record<NavKey, React.ComponentType<{ className?: string }>> = {
+  dashboard: Home,
+  invoices: FileText,
+  restaurants: Building2,
+  products: Package,
+  suppliers: Truck,
+  analytics: LineChart,
+  finance: Wallet,
+  notifications: Bell,
+  employees: Users,
+  settings: Settings,
+};
