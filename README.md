@@ -90,6 +90,8 @@ Supabase: PostgreSQL (RLS на всех таблицах, транзакцион
 
 1. Зарегистрируйтесь на <https://supabase.com> → **New project**. Регион: **Central EU (Frankfurt)**. Сохраните пароль базы.
 2. Откройте **SQL Editor** → **New query**, вставьте содержимое файла [`supabase/all-in-one.sql`](supabase/all-in-one.sql) целиком → **Run**. Создадутся таблицы, функции, политики безопасности и приватный бакет `invoices`.
+   - **Проверка:** вставьте в SQL Editor файл [`supabase/verify.sql`](supabase/verify.sql) → **Run**. Все 14 строк должны быть «OK», а итог — «базу встановлено повністю». Скрипт только читает и ничего не меняет.
+   - Ошибка `type "app_role" already exists` при **повторном** запуске `all-in-one.sql` — это нормально: база уже установлена, а повторный запуск целиком откатывается и ничего не меняет. Проверьте установку через `verify.sql`.
 3. **Authentication → Sign In / Providers → Email**: отключите **Allow new users to sign up** (сотрудников создаёт только руководитель).
 4. **Project Settings → API**: скопируйте `Project URL`, `anon public` и `service_role` ключи.
 
