@@ -39,9 +39,8 @@ export async function middleware(request: NextRequest) {
     if (path !== "/") login.searchParams.set("next", path);
     return NextResponse.redirect(login);
   }
-  if (user && path === "/login") {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+  // Сторінка входу сама перенаправляє користувача з доступним профілем (див. src/app/login/page.tsx).
+  // Тут цього не робимо: якщо вхід виконано, а профіль недоступний, це створювало б цикл / ↔ /login.
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

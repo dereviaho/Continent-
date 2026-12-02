@@ -90,7 +90,9 @@ Supabase: PostgreSQL (RLS на всех таблицах, транзакцион
 
 1. Зарегистрируйтесь на <https://supabase.com> → **New project**. Регион: **Central EU (Frankfurt)**. Сохраните пароль базы.
 2. Откройте **SQL Editor** → **New query**, вставьте содержимое файла [`supabase/all-in-one.sql`](supabase/all-in-one.sql) целиком → **Run**. Создадутся таблицы, функции, политики безопасности и приватный бакет `invoices`.
-   - **Проверка:** вставьте в SQL Editor файл [`supabase/verify.sql`](supabase/verify.sql) → **Run**. Все 14 строк должны быть «OK», а итог — «базу встановлено повністю». Скрипт только читает и ничего не меняет.
+   - **Проверка:** вставьте в SQL Editor файл [`supabase/verify.sql`](supabase/verify.sql) → **Run**. Все 17 строк должны быть «OK», а итог — «базу встановлено повністю». Скрипт только читает и ничего не меняет.
+   - Если строки 15–16 (права `authenticated` / `service_role`) показывают ошибку — в вашем проекте Supabase таблицы не открываются для Data API автоматически. Выполните в SQL Editor файл `supabase/migrations/20261202000005_grants.sql` (безопасно, повторяемо, RLS не трогает). Признак этой проблемы — `42501 permission denied` при входе.
+   - Если рестораны не создались (организацию и владельца заводили вручную, а не через `/setup`) — выполните `supabase/add-restaurants.sql`: добавит 5 ресторанов, стандартные категории и настройки, ничего не удаляя и не дублируя.
    - Ошибка `type "app_role" already exists` при **повторном** запуске `all-in-one.sql` — это нормально: база уже установлена, а повторный запуск целиком откатывается и ничего не меняет. Проверьте установку через `verify.sql`.
 3. **Authentication → Sign In / Providers → Email**: отключите **Allow new users to sign up** (сотрудников создаёт только руководитель).
 4. **Project Settings → API**: скопируйте `Project URL`, `anon public` и `service_role` ключи.

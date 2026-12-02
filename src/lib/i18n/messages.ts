@@ -93,6 +93,16 @@ export const messages = {
   "auth.signIn": ["Увійти", "Войти", "Sign in"],
   "auth.invalid": ["Невірна пошта або пароль", "Неверная почта или пароль", "Invalid email or password"],
   "auth.inactive": ["Обліковий запис вимкнено або не налаштовано", "Учётная запись отключена или не настроена", "Account disabled or not set up"],
+  "auth.noAccess": [
+    "Вхід виконано, але профіль недоступний: немає доступу до даних. Зверніться до керівника — потрібно перевірити права бази даних (supabase/verify.sql).",
+    "Вход выполнен, но профиль недоступен: нет доступа к данным. Обратитесь к руководителю — нужно проверить права базы данных (supabase/verify.sql).",
+    "Signed in, but the profile is unavailable: no access to data. Contact the owner — database permissions need checking (supabase/verify.sql).",
+  ],
+  "auth.noRole": [
+    "Обліковому запису не призначено роль. Зверніться до керівника.",
+    "Учётной записи не назначена роль. Обратитесь к руководителю.",
+    "No role is assigned to this account. Contact the owner.",
+  ],
   "auth.demoTitle": ["Демо-доступ за ролями", "Демо-доступ по ролям", "Demo access by role"],
   "auth.demoHint": ["Тестові облікові записи (лише демо-середовище)", "Тестовые учётные записи (только демо-среда)", "Test accounts (demo environment only)"],
   "auth.rateLimited": ["Забагато спроб. Спробуйте за хвилину.", "Слишком много попыток. Попробуйте через минуту.", "Too many attempts. Try again in a minute."],

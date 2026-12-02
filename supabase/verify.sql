@@ -1,5 +1,5 @@
 -- CONTINENT CONTROL — перевірка встановлення бази даних (лише читання, нічого не змінює).
--- Supabase → SQL Editor → вставте цей файл → Run. У кожному рядку має бути статус «OK».
+-- Supabase → SQL Editor → вставте цей файл → Run. У кожному з 17 рядків має бути статус «OK».
 
 with
 expected_tables(name) as (values
@@ -70,11 +70,26 @@ checks(n, check_name, expected, actual, ok) as (
   select 14, 'Службові функції закриті від користувачів', 'закриті',
     case when has_function_privilege('authenticated', 'public.check_rate_limit(text, integer, integer)', 'execute') then 'ВІДКРИТІ!' else 'закриті' end,
     not has_function_privilege('authenticated', 'public.check_rate_limit(text, integer, integer)', 'execute')
+  union all
+  select 15, 'Права authenticated на таблиці (інакше 42501 і цикл входу)', '21',
+    (select count(*)::text from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind in ('r', 'v') and has_table_privilege('authenticated', c.oid, 'select'))
+      || coalesce(' — немає: ' || (select string_agg(c.relname, ', ' order by c.relname) from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind in ('r', 'v') and not has_table_privilege('authenticated', c.oid, 'select')), ''),
+    not exists (select 1 from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind in ('r', 'v') and not has_table_privilege('authenticated', c.oid, 'select'))
+  union all
+  select 16, 'Права service_role на таблиці (сервер застосунку)', '21',
+    (select count(*)::text from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind in ('r', 'v') and has_table_privilege('service_role', c.oid, 'select, insert, update, delete')),
+    not exists (select 1 from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r' and not has_table_privilege('service_role', c.oid, 'select, insert, update, delete'))
+  union all
+  select 17, 'Обмеження: позиції й історію цін не можна писати напряму', 'заборонено',
+    case when has_table_privilege('authenticated', 'public.invoice_items', 'insert') or has_table_privilege('authenticated', 'public.price_history', 'insert')
+           or has_table_privilege('authenticated', 'public.audit_logs', 'insert') then 'ДОЗВОЛЕНО!' else 'заборонено' end,
+    not (has_table_privilege('authenticated', 'public.invoice_items', 'insert') or has_table_privilege('authenticated', 'public.price_history', 'insert')
+         or has_table_privilege('authenticated', 'public.audit_logs', 'insert'))
 )
 select n as "№", check_name as "Перевірка", expected as "Очікується", actual as "Фактично", case when ok then 'OK' else 'ПОМИЛКА' end as "Статус"
 from checks
 union all
-select 99, 'ПІДСУМОК', '14 / 14',
+select 99, 'ПІДСУМОК', '17 / 17',
   (select count(*) filter (where ok) || ' / ' || count(*) from checks),
   case when (select bool_and(ok) from checks) then 'OK — базу встановлено повністю' else 'ПОМИЛКА — див. рядки вище' end
 order by 1;

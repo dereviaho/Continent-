@@ -1,16 +1,25 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 
-export function LoginForm({ next, demo }: { next: string; demo: { password: string; users: { role: string; email: string }[] } | null }) {
+export function LoginForm({ next, demo, blocked }: {
+  next: string;
+  demo: { password: string; users: { role: string; email: string }[] } | null;
+  blocked: "no_access" | "inactive" | "no_role" | null;
+}) {
   const { t } = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Сесія є, але профіль недоступний: завершуємо її, щоб користувач міг увійти знову після виправлення
+  useEffect(() => {
+    if (blocked) fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  }, [blocked]);
 
   async function signIn(e?: string, p?: string) {
     setLoading(true);
@@ -23,7 +32,8 @@ export function LoginForm({ next, demo }: { next: string; demo: { password: stri
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(json.error === "rate_limited" ? t("auth.rateLimited") : json.error === "inactive" ? t("auth.inactive") : t("auth.invalid"));
+        setError(json.error === "rate_limited" ? t("auth.rateLimited") : json.error === "inactive" ? t("auth.inactive")
+          : json.error === "not_configured" ? t(json.details === "no_role" ? "auth.noRole" : "auth.noAccess") : t("auth.invalid"));
         return;
       }
       window.location.assign(next);
@@ -36,6 +46,11 @@ export function LoginForm({ next, demo }: { next: string; demo: { password: stri
 
   return (
     <div>
+      {blocked ? (
+        <p className="mb-4 rounded-lg bg-up-soft px-3 py-2 text-sm text-up" role="alert">
+          {t(blocked === "inactive" ? "auth.inactive" : blocked === "no_role" ? "auth.noRole" : "auth.noAccess")}
+        </p>
+      ) : null}
       <form onSubmit={(ev) => { ev.preventDefault(); signIn(); }} className="space-y-4">
         <Field label={t("auth.email")}>
           <Input type="email" autoComplete="username" inputMode="email" required value={email} onChange={(ev) => setEmail(ev.target.value)} />

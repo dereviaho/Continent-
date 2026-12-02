@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
+import { getSessionState } from "@/lib/auth";
 import { LoginForm } from "./login-form";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 
@@ -11,6 +12,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { t } = await getT();
   const sp = await searchParams;
   const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/";
+  // Профіль доступний — одразу в застосунок. Вхід є, але профіль недоступний — показуємо причину й завершуємо сесію.
+  const { status } = await getSessionState();
+  if (status === "ok") redirect(next);
+  const blocked = status === "anonymous" ? null : status;
   // Демо-кнопки та пароль — лише в демо-середовищі
   const demo = env.demoMode && env.demoPassword
     ? { password: env.demoPassword, users: [
@@ -29,7 +34,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <div className="rounded-2xl border border-line bg-white p-6">
           <h1 className="mb-5 text-lg font-semibold">{t("auth.title")}</h1>
-          <LoginForm next={next} demo={demo} />
+          <LoginForm next={next} demo={demo} blocked={blocked} />
         </div>
         <div className="mt-6 flex justify-center"><LanguageSwitcher authenticated={false} /></div>
       </div>
