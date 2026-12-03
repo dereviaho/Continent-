@@ -20,7 +20,7 @@ type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?:
 
 interface ItemRow {
   id: string; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
-  line_total: string; vat_rate: string | null; package_size: string | null; products: { name: string; base_unit: string } | null;
+  line_total: string; vat_rate: string | null; package_size: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
 }
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -40,7 +40,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const orgWide = can(session.role, "viewFinance");
   const [{ data: files }, { data: items }, { data: alerts }, { data: categories }, { data: suppliers }, { data: settings }, payments, { data: revisions }] = await Promise.all([
     supabase.from("invoice_files").select("id, original_name, mime_type, size_bytes, page_no").eq("invoice_id", id).order("page_no"),
-    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, products(name, base_unit)").eq("invoice_id", id).order("line_no"),
+    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
     supabase.from("price_alerts").select("id, invoice_item_id, previous_price, new_price, diff, diff_pct, direction, previous_date, previous_invoice_id, unit, products(name)").eq("invoice_id", id),
     supabase.from("product_categories").select("id, code, name").eq("is_archived", false).order("sort_order"),
     supabase.from("suppliers").select("id, name, edrpou").eq("is_archived", false).order("name").limit(2000),
@@ -57,6 +57,21 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const sups = suppliers ?? [];
   const otherCat = cats.find((c) => c.code === "other")?.id ?? "";
 
+  const status = inv.status as string;
+  const reviewable = ["pending_review", "needs_fix", "recognition_error", "uploaded"].includes(status) && status !== "recognizing";
+
+  // Resolve current catalogue codes, not OCR-generated codes or stale snapshots.
+  const candidateIds = [...new Set((reviewable ? (rec?.matches ?? []) : []).flatMap((m) => [
+    ...m.candidates.map((c) => c.id), ...(m.product_id ? [m.product_id] : []),
+  ]))];
+  const currentProducts = new Map<string, { name: string; base_unit: string; profit_code: string | null }>();
+  // Bound the size of each PostgREST query (ids are passed in its URL).
+  for (let i = 0; i < candidateIds.length; i += 100) {
+    const { data } = await supabase.from("products").select("id, name, base_unit, profit_code")
+      .eq("is_archived", false).in("id", candidateIds.slice(i, i + 100));
+    for (const p of data ?? []) currentProducts.set(p.id, p);
+  }
+
   // Початкові дані редактора
   const fromRecognition = (): EditorInitial => {
     const x = rec?.extraction;
@@ -67,13 +82,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       const m = matches.find((mm) => mm.line === i + 1);
       // ІІ-пропозиція з низькою впевненістю не вибирається автоматично — лише підказка
       const auto = m?.product_id && (m.source !== "ai" || m.confidence >= 0.9) ? m : null;
-      const cand = auto ? m!.candidates.find((cc) => cc.id === auto.product_id) : null;
+      const current = auto?.product_id ? currentProducts.get(auto.product_id) : undefined;
+      const candidates = (m?.candidates ?? []).flatMap((c) => {
+        const p = currentProducts.get(c.id);
+        return p ? [{ id: c.id, name: p.name, unit: p.base_unit, profit_code: p.profit_code }] : [];
+      });
       return {
         key: `r${i}`,
         name_raw: v(it.name), quantity: v(it.quantity), unit: v(it.unit) || "шт", unit_price: v(it.unit_price), line_total: v(it.line_total),
         package_size: v(it.package_size), vat_rate: v(it.vat_rate),
-        product: { product_id: auto?.product_id ?? null, product_label: cand?.name ?? null, product_unit: cand?.unit ?? null },
-        suggestion: m ? { source: m.source, confidence: m.confidence, reason: m.reason, candidates: m.candidates, product_id: m.product_id } : null,
+        product: { product_id: current ? auto?.product_id ?? null : null, product_label: current?.name ?? null, product_unit: current?.base_unit ?? null, profit_code: current?.profit_code ?? null },
+        suggestion: m ? { source: m.source, confidence: m.confidence, reason: m.reason, candidates, product_id: m.product_id } : null,
         newCategoryId: otherCat,
         conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total) },
       };
@@ -100,14 +119,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     items: itemRows.map((it) => ({
       key: it.id, name_raw: it.name_raw, quantity: String(Number(it.quantity)), unit: it.unit, unit_price: String(Number(it.unit_price)),
       line_total: it.line_total, package_size: it.package_size ?? "", vat_rate: it.vat_rate ?? "",
-      product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null },
+      product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null, profit_code: it.products?.profit_code ?? null },
       suggestion: null, newCategoryId: otherCat, conf: {},
     })),
     conf: {},
   });
 
-  const status = inv.status as string;
-  const reviewable = ["pending_review", "needs_fix", "recognition_error", "uploaded"].includes(status) && status !== "recognizing";
   const processing = status === "recognizing" || (status === "uploaded" && (files?.length ?? 0) > 0 && !rec);
   const alertByItem = new Map((alerts ?? []).map((a) => [a.invoice_item_id, a]));
   const canDelete = status !== "confirmed" && (orgWide || inv.uploaded_by === session.id);
@@ -173,6 +190,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                             <Td className="text-muted">{it.line_no}</Td>
                             <Td>
                               {it.product_id ? <Link href={orgWide ? `/products/${it.product_id}` : "#"} className="font-medium hover:underline">{it.products?.name}</Link> : it.name_raw}
+                              {it.products?.profit_code ? <div className="break-all text-xs text-muted">{t("prod.profitCode")}: {it.products.profit_code}</div> : null}
                               {it.products?.name && it.products.name !== it.name_raw ? <div className="text-xs text-muted">{it.name_raw}</div> : null}
                             </Td>
                             <Td className="text-right">{formatNumber(it.quantity, locale)} {it.unit}</Td>

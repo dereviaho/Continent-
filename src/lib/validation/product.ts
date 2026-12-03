@@ -8,5 +8,6 @@ export const productSchema = z.object({
   package_size: optionalDecimal,
   package_unit: optionalText(20),
   attributes: optionalText(500),
+  profit_code: z.string().trim().max(100).transform((v) => v || null).nullable().optional(),
   is_archived: z.boolean().optional(),
 });
