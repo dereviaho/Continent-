@@ -102,7 +102,7 @@ export function dbError(error: { message: string; code?: string; details?: strin
     "invoice_number_required", "invoice_date_required", "invoice_date_invalid", "supplier_required", "edrpou_invalid",
     "items_required", "too_many_items", "item_name_required", "item_quantity_invalid", "item_price_invalid",
     "product_not_found", "total_less_than_paid", "payment_requires_confirmed_invoice", "payment_exceeds_debt",
-    "merge_incompatible_units", "same_product", "forbidden", "not_authenticated",
+    "merge_incompatible_units", "merge_profit_code_source", "same_product", "forbidden", "not_authenticated",
   ];
   const code = known.find((k) => error.message.includes(k));
   if (code) {
@@ -112,6 +112,9 @@ export function dbError(error: { message: string; code?: string; details?: strin
     throw new ApiError(status, code, error.details ?? undefined);
   }
   if (error.code === "42501") throw new ApiError(403, "forbidden");
+  if (error.code === "23505" && error.message.includes("products_org_profit_code_uq")) {
+    throw new ApiError(409, "profit_code_exists");
+  }
   if (error.code === "23505") throw new ApiError(409, "already_exists");
   if (error.code === "23514" || error.code === "22P02") throw new ApiError(422, "validation_error", error.message);
   console.error("[db]", error);

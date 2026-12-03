@@ -74,7 +74,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     <div>
       <Link href="/products" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-graphite"><ArrowLeft className="size-4" /> {t("prod.title")}</Link>
       <PageHeader title={p.name} subtitle={`${categoryName(t, cat?.code, cat?.name)} · ${p.base_unit}${p.attributes ? ` · ${p.attributes}` : ""}`}
-        actions={<ProductEdit p={{ id: p.id, name: p.name, category_id: p.category_id, base_unit: p.base_unit, package_size: p.package_size, package_unit: p.package_unit, attributes: p.attributes, is_archived: p.is_archived }} cats={cats ?? []} />} />
+        actions={<ProductEdit p={{ id: p.id, name: p.name, category_id: p.category_id, base_unit: p.base_unit, package_size: p.package_size, package_unit: p.package_unit, attributes: p.attributes, profit_code: p.profit_code, is_archived: p.is_archived }} cats={cats ?? []} />} />
+      {p.profit_code ? <p className="mb-3 break-all text-sm text-muted">{t("prod.profitCode")}: {p.profit_code}</p> : null}
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label={t("prod.currentPrice")} value={p.current_price ? `${formatMoney(p.current_price, locale)}/${p.base_unit}` : "—"} hint={formatDate(p.current_price_date, locale)} />
         <StatCard label={t("dash.priceIncreases")} value={alerts.filter((a) => a.direction === "increase").length} tone="red" />

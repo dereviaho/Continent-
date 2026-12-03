@@ -40,7 +40,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   let content: React.ReactNode = null;
   if (tab === "list") {
-    let query = supabase.from("products").select("id, name, base_unit, package_size, current_price, current_price_date, category_id, is_archived, suppliers:current_price_supplier_id(name)", { count: "exact" })
+    let query = supabase.from("products").select("id, name, base_unit, package_size, profit_code, current_price, current_price_date, category_id, is_archived, suppliers:current_price_supplier_id(name)", { count: "exact" })
       .eq("is_archived", archived).order("name").range((page - 1) * PAGE, page * PAGE - 1);
     if (q) query = query.ilike("normalized_name", `%${normalizeText(q).replace(/[%_]/g, "")}%`);
     if (cat) query = query.eq("category_id", cat);
@@ -56,13 +56,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <Card className="overflow-hidden">
           {!data?.length ? <EmptyState text={t("common.noData")} /> : (
             <Table>
-              <thead><tr><Th>{t("common.name")}</Th><Th>{t("inv.category")}</Th><Th className="text-right">{t("prod.currentPrice")}</Th><Th>{t("inv.supplier")}</Th><Th>{t("common.date")}</Th></tr></thead>
+              <thead><tr><Th>{t("common.name")}</Th><Th>{t("prod.profitCode")}</Th><Th>{t("inv.category")}</Th><Th className="text-right">{t("prod.currentPrice")}</Th><Th>{t("inv.supplier")}</Th><Th>{t("common.date")}</Th></tr></thead>
               <tbody>
                 {data.map((p) => {
                   const c = activeCats.find((x) => x.id === p.category_id) ?? (cats ?? []).find((x) => x.id === p.category_id);
                   return (
                     <Tr key={p.id}>
                       <Td><Link href={`/products/${p.id}`} className="font-medium hover:underline">{p.name}</Link> <span className="text-xs text-muted">{p.base_unit}{p.package_size ? ` · ${Number(p.package_size)}` : ""}</span></Td>
+                      <Td className="break-all text-muted">{p.profit_code ?? "—"}</Td>
                       <Td className="text-muted">{c ? categoryName(t, c.code, c.name) : "—"}</Td>
                       <Td className="text-right font-medium">{p.current_price ? `${formatMoney(p.current_price, locale)}/${p.base_unit}` : <span className="text-xs text-muted">{t("prod.noPrice")}</span>}</Td>
                       <Td className="max-w-56 truncate text-muted">{(p.suppliers as unknown as { name: string } | null)?.name ?? "—"}</Td>

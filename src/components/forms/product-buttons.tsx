@@ -19,6 +19,7 @@ function productFields(t: (k: string) => string, cats: Cat[]) {
     { name: "base_unit", label: t("prod.unit"), type: "select" as const, required: true, options: UNITS.map((u) => ({ value: u, label: u })), span: 1 as const },
     { name: "package_size", label: t("prod.packageSize"), type: "number" as const, span: 1 as const },
     { name: "package_unit", label: t("inv.unit"), span: 1 as const },
+    { name: "profit_code", label: t("prod.profitCode") },
     { name: "attributes", label: t("prod.attributes"), type: "textarea" as const },
   ];
 }

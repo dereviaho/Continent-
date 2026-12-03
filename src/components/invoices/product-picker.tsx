@@ -9,13 +9,14 @@ export interface PickerValue {
   product_id: string | null;
   product_label: string | null;
   product_unit: string | null;
+  profit_code?: string | null;
 }
 
 export interface Suggestion {
   source: "alias" | "exact" | "ai" | null;
   confidence: number;
   reason?: string;
-  candidates: { id: string; name: string; unit: string }[];
+  candidates: { id: string; name: string; unit: string; profit_code?: string | null }[];
   product_id: string | null;
 }
 
@@ -28,7 +29,7 @@ export function ProductPicker({ value, suggestion, onChange, disabled }: {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [items, setItems] = useState<{ id: string; name: string; base_unit: string }[]>([]);
+  const [items, setItems] = useState<{ id: string; name: string; base_unit: string; profit_code: string | null }[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -73,10 +74,10 @@ export function ProductPicker({ value, suggestion, onChange, disabled }: {
               </li>
               {items.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => { onChange({ product_id: p.id, product_label: p.name, product_unit: p.base_unit }); setOpen(false); }}
+                  <button type="button" onClick={() => { onChange({ product_id: p.id, product_label: p.name, product_unit: p.base_unit, profit_code: p.profit_code }); setOpen(false); }}
                     className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-canvas", p.id === value.product_id && "bg-canvas font-medium")}>
                     <span className="truncate">{p.name}</span>
-                    <span className="text-xs text-muted">{p.base_unit}</span>
+                    <span className="text-xs text-muted">{p.base_unit}{p.profit_code ? " · " + p.profit_code : ""}</span>
                   </button>
                 </li>
               ))}
@@ -84,6 +85,11 @@ export function ProductPicker({ value, suggestion, onChange, disabled }: {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      {value.product_id ? (
+        <p className="break-all text-[11px] text-muted">
+          {value.profit_code ? t("prod.profitCode") + ": " + value.profit_code : t("prod.noProfitCode")}
+        </p>
+      ) : null}
       {isSuggested && suggestion?.source ? (
         <p className={cn("text-[11px]", doubtful ? "text-yellow-800" : "text-down")}>
           {suggestion.source === "ai" ? `${t("inv.aiSuggest")} · ${Math.round(suggestion.confidence * 100)}%` : t("inv.aliasMatch")}
@@ -93,7 +99,7 @@ export function ProductPicker({ value, suggestion, onChange, disabled }: {
         <div className="flex flex-wrap gap-1">
           <span className="text-[11px] text-muted">{t("inv.maybe")}:</span>
           {otherCandidates.map((c) => (
-            <button type="button" key={c.id} onClick={() => onChange({ product_id: c.id, product_label: c.name, product_unit: c.unit })}
+            <button type="button" key={c.id} onClick={() => onChange({ product_id: c.id, product_label: c.name, product_unit: c.unit, profit_code: c.profit_code })}
               className="rounded-md bg-canvas px-1.5 py-0.5 text-[11px] hover:bg-line">{c.name} ({c.unit})</button>
           ))}
         </div>
