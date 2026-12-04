@@ -24,7 +24,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const { t, locale } = await getT();
   const supabase = await createClient();
-  const tab = sp.tab === "merge" || sp.tab === "categories" ? sp.tab : "list";
+  const tab = sp.tab === "merge" || sp.tab === "categories" || sp.tab === "profit" ? sp.tab : "list";
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const cat = typeof sp.category === "string" && /^[0-9a-f-]{36}$/.test(sp.category) ? sp.category : "";
   const archived = sp.archived === "1";
@@ -34,6 +34,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   const tabs = [
     { key: "list", label: t("prod.title") },
+    { key: "profit", label: t("prod.profitCatalogue") },
     { key: "merge", label: t("prod.mergeTitle") },
     { key: "categories", label: t("prod.categories") },
   ];
@@ -75,6 +76,38 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </Table>
           )}
           <Pagination base="/products" sp={sp} page={page} total={count ?? 0} pageSize={PAGE} t={t} />
+        </Card>
+      </>
+    );
+  } else if (tab === "profit") {
+    const term = q.trim().replace(/[%_\\]/g, "");
+    let query = supabase.from("profit_catalogue").select("code, name", { count: "exact" })
+      .eq("organization_id", session.organizationId).order("name").order("code")
+      .range((page - 1) * PAGE, page * PAGE - 1);
+    if (term) query = query.ilike(/^\d+$/.test(term) ? "code" : "name", "%" + term + "%");
+    const { data, count, error } = await query;
+    content = (
+      <>
+        <form className="mb-4 flex flex-wrap gap-2" action="/products">
+          <input type="hidden" name="tab" value="profit" />
+          <Input className="min-w-0 flex-1" type="search" name="q" maxLength={100} defaultValue={q} placeholder={t("prod.profitSearch")} aria-label={t("prod.profitSearch")} />
+          <button className={buttonVariants()}>{t("common.search")}</button>
+        </form>
+        <Card className="overflow-hidden">
+          {error ? <p role="alert" className="p-4 text-sm text-up">{t("err.internal_error")}</p> : !data?.length ? <EmptyState text={t("common.noData")} /> : (
+            <Table>
+              <thead><tr><Th>{t("prod.profitCode")}</Th><Th>{t("common.name")}</Th></tr></thead>
+              <tbody>
+                {data.map((p) => (
+                  <Tr key={p.code}>
+                    <Td className="break-all font-mono">{p.code}</Td>
+                    <Td>{p.name}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          {!error ? <Pagination base="/products" sp={sp} page={page} total={count ?? 0} pageSize={PAGE} t={t} /> : null}
         </Card>
       </>
     );
@@ -122,7 +155,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader title={t("prod.title")} actions={<>{can(session.role, "exportData") ? <ExportLink type="products" sp={sp} t={t} /> : null}<ProductCreate cats={activeCats} /></>} />
+      <PageHeader title={t("prod.title")} actions={tab === "profit" ? undefined : <>{can(session.role, "exportData") ? <ExportLink type="products" sp={sp} t={t} /> : null}<ProductCreate cats={activeCats} /></>} />
       <div className="mb-4 flex gap-1 overflow-x-auto">
         {tabs.map((x) => (
           <Link key={x.key} href={withParams("/products", {}, { tab: x.key === "list" ? null : x.key })}
