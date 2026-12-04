@@ -284,6 +284,8 @@ export const messages = {
   "prod.title": ["Довідник товарів", "Справочник товаров", "Product catalog"],
   "prod.currentPrice": ["Поточна закупівельна ціна", "Текущая закупочная цена", "Current purchase price"],
   "prod.unit": ["Базова одиниця", "Базовая единица", "Base unit"],
+  "prod.profitCatalogue": ["Довідник Profit", "Справочник Profit", "Profit catalogue"],
+  "prod.profitSearch": ["Пошук за кодом або назвою", "Поиск по коду или названию", "Search by code or name"],
   "prod.profitCode": ["Код Profit", "Код Profit", "Profit code"],
   "prod.noProfitCode": ["Код Profit не задано", "Код Profit не указан", "No Profit code assigned"],
   "prod.attributes": ["Характеристики (сорт, виробник, обробка)", "Характеристики (сорт, производитель, обработка)", "Attributes (grade, brand, processing)"],
