@@ -7,7 +7,7 @@ import { getT } from "@/lib/i18n/server";
 import { categoryName } from "@/lib/i18n/core";
 import { normalizeText } from "@/lib/normalize";
 import { formatMoney } from "@/lib/money";
-import { isAiConfigured } from "@/lib/env";
+import { env, isAiConfigured } from "@/lib/env";
 import { Card } from "@/components/ui/card";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Input, Select } from "@/components/ui/input";
@@ -126,7 +126,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                   <Link href={`/products/${p.b_id}`} className="font-medium hover:underline">{p.b_name}</Link>
                   <span className="ml-2 text-xs text-muted">{p.unit} · {t("prod.similarity")} {Math.round(p.similarity * 100)}%</span>
                 </div>
-                <MergePair a={{ id: p.a_id, name: p.a_name }} b={{ id: p.b_id, name: p.b_name }} aiEnabled={isAiConfigured()} />
+                <MergePair a={{ id: p.a_id, name: p.a_name }} b={{ id: p.b_id, name: p.b_name }} aiEnabled={isAiConfigured() && env.aiProvider !== "vercel_gateway"} />
               </li>
             ))}
           </ul>

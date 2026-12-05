@@ -27,8 +27,19 @@ export function isSupabaseConfigured() {
   return Boolean(env.supabaseUrl && env.supabaseAnonKey);
 }
 
-export function isAiConfigured() {
-  if (env.aiProvider === "vercel_gateway") return Boolean(env.gatewayToken && env.aiModel?.match(/^[a-z0-9_-]+\/[a-z0-9_.-]+$/i));
+/** On Vercel a fresh workload token is injected in each function request.
+ * Only local development uses the environment value pulled by Vercel CLI. */
+export function getGatewayToken(headers?: Headers) {
+  return process.env.VERCEL === "1"
+    ? headers?.get("x-vercel-oidc-token")?.trim() || undefined
+    : env.gatewayToken;
+}
+
+export function isAiConfigured(headers?: Headers) {
+  if (env.aiProvider === "vercel_gateway") {
+    const validModel = env.aiModel?.match(/^[a-z0-9_-]+\/[a-z0-9_.-]+$/i);
+    return Boolean(validModel && (headers ? getGatewayToken(headers) : process.env.VERCEL === "1" || env.gatewayToken));
+  }
   if (env.aiProvider === "openai") return Boolean(env.openaiKey);
   return Boolean(env.anthropicKey);
 }

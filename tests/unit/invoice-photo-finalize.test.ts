@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   sourceStatus: "uploaded",
   provider: false,
+  gateway: false,
   recognitionStarted: vi.fn(),
   after: vi.fn(),
   readInvoice: vi.fn(),
@@ -13,7 +14,7 @@ const m = vi.hoisted(() => ({
   download: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: m.after }));
-vi.mock("@/lib/env", () => ({ env: { demoMode: false }, isAiConfigured: () => m.provider }));
+vi.mock("@/lib/env", () => ({ env: { demoMode: false, get aiProvider() { return m.gateway ? "vercel_gateway" : "openai"; } }, getGatewayToken: (headers: Headers) => headers.get("x-vercel-oidc-token"), isAiConfigured: (headers: Headers) => m.provider && (!m.gateway || headers.has("x-vercel-oidc-token")) }));
 vi.mock("@/lib/ai/recognize", () => ({ recognizeInvoice: m.recognitionStarted }));
 vi.mock("@/lib/notifications", () => ({ notifyInvoiceEvent: vi.fn() }));
 vi.mock("@/lib/api", () => ({
@@ -44,11 +45,12 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { POST } from "@/app/api/invoices/[id]/finalize/route";
 
-const run = () => (POST as unknown as (req: Request, ctx: { params: { id: string } }) => Promise<unknown>)(
-  new Request("https://fixture.test", { method: "POST" }), { params: { id: "fixture" } });
+const run = (headers?: HeadersInit) => (POST as unknown as (req: Request, ctx: { params: { id: string } }) => Promise<unknown>)(
+  new Request("https://fixture.test", { method: "POST", headers }), { params: { id: "fixture" } });
 
 beforeEach(() => {
   m.provider = false;
+  m.gateway = false;
   m.sourceStatus = "uploaded";
   m.readInvoice.mockImplementation(async () => ({ data: { id: "fixture", organization_id: "org", status: m.sourceStatus } }));
   m.readFiles.mockResolvedValue({ data: [{ id: "photo1", storage_path: "private/photo.jpg", mime_type: "image/jpeg" }] });
@@ -73,6 +75,16 @@ describe("finalizing an invoice photo", () => {
     await expect(run()).resolves.toMatchObject({ status: "recognizing" });
     expect(m.after).toHaveBeenCalledTimes(1);
     await m.after.mock.calls[0][0]();
-    expect(m.recognitionStarted).toHaveBeenCalledWith("fixture");
+    expect(m.recognitionStarted).toHaveBeenCalledWith("fixture", undefined);
+  });
+
+  it("carries the request-scoped Vercel token into background OCR", async () => {
+    m.provider = true;
+    m.gateway = true;
+    await expect(run()).resolves.toMatchObject({ status: "pending_review" });
+    expect(m.after).not.toHaveBeenCalled();
+    await expect(run({ "x-vercel-oidc-token": "fixture-request-token" })).resolves.toMatchObject({ status: "recognizing" });
+    await m.after.mock.calls[0][0]();
+    expect(m.recognitionStarted).toHaveBeenCalledWith("fixture", "fixture-request-token");
   });
 });
