@@ -1,3 +1,4 @@
+import { normalizeUnit } from "@/lib/normalize";
 import { describe, expect, it } from "vitest";
 import { aggregateProfitReceipts, confirmedReceiptMonth, normalizeProfitReceipt, previousKyivMonth, type ProfitReceiptLine } from "@/lib/profit-export";
 
@@ -32,6 +33,9 @@ describe("Profit monthly receipt export", () => {
   it("normalizes volume and weight separately and retains original counts when conversion is unsafe", () => {
     const bottle = { ...shared, unit: "пляш.", quantity: 3, packageSize: "750", packageUnit: "мл" };
     const grams = { ...shared, unit: "гр.", quantity: "250" };
+    expect(normalizeProfitReceipt({ ...bottle, unit: normalizeUnit("пляш."), quantity: 4, packageSize: "0.75", packageUnit: "л" }))
+      .toEqual({ normalizedQuantity: "3", normalizedUnit: "л", warning: null });
+    expect(normalizeProfitReceipt({ ...shared, unit: "лтр" }).normalizedUnit).toBe("л");
     expect(normalizeProfitReceipt(bottle)).toEqual({ normalizedQuantity: "2.25", normalizedUnit: "л", warning: null });
     expect(normalizeProfitReceipt({ ...bottle, packageUnit: null })).toMatchObject({ normalizedQuantity: null, warning: "unknownPackage" });
     expect(normalizeProfitReceipt({ ...bottle, packageSize: "0" })).toMatchObject({ normalizedQuantity: null, warning: "unknownPackage" });
