@@ -262,6 +262,11 @@ export async function seedDemo(opts: SeedOptions): Promise<{ organizationId: str
   const f = (value: string | null, confidence = 0.95) => ({ value, confidence });
   const mkExtraction = (sup: (typeof SUPPLIERS)[number], number: string, lines: [string, string, string, string, string, number][], total: string, subtotal: string, vat: string) => ({
     document_type: "invoice", language: "ru", handwritten: false,
+    supplier_legal_type: { value: null, confidence: 0 },
+    supplier_iban: f(null, 0),
+    recipient_legal_type: { value: null, confidence: 0 },
+    recipient_name: f(null, 0),
+    recipient_edrpou: f(null, 0),
     supplier_name: f(sup.name), supplier_edrpou: f(sup.edrpou, 0.9), invoice_number: f(number, 0.9), invoice_date: f(isoDaysAgo(1), 0.9),
     subtotal: f(subtotal, 0.9), vat_amount: f(vat, 0.9), total_amount: f(total, 0.95), vat_rate: f("20", 0.9),
     prices_include_vat: { value: true, confidence: 0.8 },

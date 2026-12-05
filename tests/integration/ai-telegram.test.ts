@@ -31,6 +31,11 @@ describe.skipIf(!enabled)("розпізнавання ІІ та Telegram (імі
   function extraction() {
     return {
       document_type: mode === "not_invoice" ? "not_invoice" : "invoice", language: "uk", handwritten: false,
+      supplier_legal_type: { value: null, confidence: 0 },
+      supplier_iban: f(null, 0),
+      recipient_legal_type: { value: null, confidence: 0 },
+      recipient_name: f(null, 0),
+      recipient_edrpou: f(null, 0),
       supplier_name: f(supplierName), supplier_edrpou: f(supplierEdrpou), invoice_number: f(`AI-${Date.now()}`), invoice_date: f("2026-11-28"),
       subtotal: f("1566.67"), vat_amount: f("313.33"), total_amount: f("1880.00"), vat_rate: f("20"),
       prices_include_vat: { value: true, confidence: 0.9 },

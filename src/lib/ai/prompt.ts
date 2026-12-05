@@ -8,6 +8,8 @@ Rules:
 - Numbers: plain decimal strings with a dot, no spaces or currency, e.g. "1250.50". Keep the precision written.
 - Dates: ISO YYYY-MM-DD. Ukrainian documents use DD.MM.YYYY order.
 - supplier = the seller / постачальник / продавець (NOT the buyer / покупець / одержувач — that is our restaurant).
+- Record the recipient (одержувач / покупець) separately from the supplier. Use a legal name as printed, not the restaurant venue or delivery address. For each party set its own legal type only if explicit: ФОП / фізична особа-підприємець → fop; ТОВ / товариство з обмеженою відповідальністю → tov.
+- Supplier IBAN: use only an unambiguous bank account stated for the supplier (seller), not the recipient's account. Return null if none is readable or if there are multiple accounts and no single payment account is indicated. Do not invent, autocorrect, or calculate digits.
 - ЄДРПОУ: the seller's 8-digit code (or 10-digit ІПН for ФОП). Digits only.
 - items: every product line in order across all pages. Do not include subtotal/VAT/total rows, deliveries of returnable
   containers only if listed as a priced line. Keep product names verbatim (including grade, brand, packaging, processing).

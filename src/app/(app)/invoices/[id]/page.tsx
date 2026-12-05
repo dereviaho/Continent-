@@ -88,6 +88,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   }
 
   // Початкові дані редактора
+  const legalType = (s: unknown): "" | "fop" | "tov" => s === "fop" || s === "tov" ? s : "";
+  const legalLabel = (s: unknown) => s === "fop" ? t("inv.legalFop") : s === "tov" ? t("inv.legalTov") : "";
   const fromRecognition = (): EditorInitial => {
     const x = rec?.extraction;
     const matches = rec?.matches ?? [];
@@ -115,6 +117,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     const known = rec?.supplier_id ? sups.find((s) => s.id === rec.supplier_id) : null;
     return {
       supplier: { id: known?.id ?? null, name: known?.name ?? v(x?.supplier_name), edrpou: v(x?.supplier_edrpou) || known?.edrpou || "" },
+      supplier_legal_type: legalType(x?.supplier_legal_type?.value),
+      supplier_iban: v(x?.supplier_iban),
+      recipient_legal_type: legalType(x?.recipient_legal_type?.value),
+      recipient_name: v(x?.recipient_name), recipient_edrpou: v(x?.recipient_edrpou),
       invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), vat_amount: v(x?.vat_amount),
       total_amount: v(x?.total_amount), vat_rate: v(x?.vat_rate), prices_include_vat: x?.prices_include_vat?.value ?? true,
       due_date: inv.due_date ?? "", review_comment: inv.review_comment ?? "",
@@ -122,12 +128,16 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       conf: x ? {
         supplier_name: c(x.supplier_name), supplier_edrpou: x.supplier_edrpou.value ? c(x.supplier_edrpou) : undefined, invoice_number: c(x.invoice_number),
         invoice_date: c(x.invoice_date), subtotal: x.subtotal.value ? c(x.subtotal) : undefined, vat_amount: x.vat_amount.value ? c(x.vat_amount) : undefined, total_amount: c(x.total_amount),
+        supplier_legal_type: c(x.supplier_legal_type), supplier_iban: c(x.supplier_iban),
+        recipient_legal_type: c(x.recipient_legal_type), recipient_name: c(x.recipient_name), recipient_edrpou: c(x.recipient_edrpou),
       } : {},
     };
   };
 
   const fromConfirmed = (): EditorInitial => ({
     supplier: { id: supplier?.id ?? null, name: supplier?.name ?? inv.supplier_name_raw ?? "", edrpou: supplier?.edrpou ?? "" },
+    supplier_legal_type: legalType(inv.supplier_legal_type), supplier_iban: inv.supplier_iban ?? "",
+    recipient_legal_type: legalType(inv.recipient_legal_type), recipient_name: inv.recipient_name ?? "", recipient_edrpou: inv.recipient_edrpou ?? "",
     invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "", subtotal: inv.subtotal ?? "", vat_amount: inv.vat_amount ?? "",
     total_amount: inv.total_amount ?? "", vat_rate: inv.vat_rate ?? "", prices_include_vat: inv.prices_include_vat, due_date: inv.due_date ?? "",
     review_comment: inv.review_comment ?? "",
@@ -165,6 +175,16 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           {canDelete ? <DeleteInvoiceButton invoiceId={id} /> : null}
         </div>
       </div>
+
+      {status === "confirmed" && (inv.recipient_name || inv.recipient_legal_type || inv.supplier_legal_type || (orgWide && inv.supplier_iban)) ? (
+        <Card className="mb-4">
+          <CardContent className="grid gap-3 py-4 text-sm sm:grid-cols-2">
+            <div><p className="text-muted">{t("inv.supplier")}</p><p>{supplier?.name ?? inv.supplier_name_raw ?? "—"}{inv.supplier_legal_type ? " · " + legalLabel(inv.supplier_legal_type) : ""}</p></div>
+            <div><p className="text-muted">{t("inv.recipientName")}</p><p>{inv.recipient_name || "—"}{inv.recipient_legal_type ? " · " + legalLabel(inv.recipient_legal_type) : ""}{inv.recipient_edrpou ? " · " + inv.recipient_edrpou : ""}</p></div>
+            {orgWide && inv.supplier_iban ? <div className="sm:col-span-2"><p className="text-muted">{t("inv.supplierIban")}</p><p className="break-all font-mono">{inv.supplier_iban}</p><p className="text-xs text-muted">{t("inv.supplierIbanHint")}</p></div> : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {inv.is_demo_recognition && status !== "confirmed" ? (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-doubt-line bg-doubt px-4 py-3 text-sm text-yellow-900">
@@ -255,7 +275,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <>
                   <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
                   <InvoiceEditor invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
-                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} />
+                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} requirePhotoReview={Boolean(files?.length)} />
                 </>
               ) : null}
             </div>

@@ -21,6 +21,11 @@ describe("переклади", () => {
 const f = (value: string | null, confidence = 0.9) => ({ value, confidence });
 const sample: Extraction = {
   document_type: "invoice", language: "uk", handwritten: false,
+  supplier_legal_type: { value: null, confidence: 0 },
+  supplier_iban: f(null, 0),
+  recipient_legal_type: { value: null, confidence: 0 },
+  recipient_name: f(null, 0),
+  recipient_edrpou: f(null, 0),
   supplier_name: f("ТОВ Тест"), supplier_edrpou: f("ЄДРПОУ 1234 5678"), invoice_number: f("15"), invoice_date: f("31.12.2026"),
   subtotal: f("1 000,00"), vat_amount: f("200"), total_amount: f("1200 грн"), vat_rate: f("20"),
   prices_include_vat: { value: true, confidence: 0.9 },

@@ -7,6 +7,11 @@ const field = (value: string | null) => ({ value, confidence: value === null ? 0
 const source = [{ kind: "image" as const, mediaType: "image/jpeg" as const, base64: "Zml4dHVyZQ==", name: "test.jpg" }];
 const answer = {
   document_type: "invoice", language: "uk", handwritten: false,
+  supplier_legal_type: { value: null, confidence: 0 },
+  supplier_iban: field(null),
+  recipient_legal_type: { value: null, confidence: 0 },
+  recipient_name: field(null),
+  recipient_edrpou: field(null),
   supplier_name: field("Тестовий постачальник"), supplier_edrpou: field(null),
   invoice_number: field("TEST-5"), invoice_date: field("2026-12-05"), subtotal: field(null),
   vat_amount: field(null), total_amount: field("200"), vat_rate: field(null),

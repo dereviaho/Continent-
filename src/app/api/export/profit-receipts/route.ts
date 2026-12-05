@@ -21,6 +21,9 @@ interface RawLine {
     invoice_number: string | null;
     invoice_date: string;
     supplier_name_raw: string | null;
+    supplier_legal_type: "fop" | "tov" | null;
+    recipient_name: string | null;
+    recipient_legal_type: "fop" | "tov" | null;
     suppliers: { name: string } | null;
   };
 }
@@ -48,7 +51,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
   const rows: RawLine[] = [];
   for (let offset = 0; offset <= LIMIT; offset += PAGE) {
     const result = await supabase.from("invoice_items").select(
-      "id,invoice_id,line_no,name_raw,product_id,unit,quantity,package_size,package_unit,products(name,profit_code),invoices!inner(invoice_number,invoice_date,supplier_name_raw,suppliers(name))",
+      "id,invoice_id,line_no,name_raw,product_id,unit,quantity,package_size,package_unit,products(name,profit_code),invoices!inner(invoice_number,invoice_date,supplier_name_raw,supplier_legal_type,recipient_name,recipient_legal_type,suppliers(name))",
     ).eq("organization_id", session.organizationId)
       .eq("invoices.organization_id", session.organizationId).eq("invoices.restaurant_id", restaurant.id)
       .eq("invoices.status", "confirmed").gte("invoices.invoice_date", period.from).lt("invoices.invoice_date", period.until)
@@ -78,14 +81,21 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
     { header: t("profit.reportNormalizedUnit"), key: "normalizedUnit", width: 18 },
     { header: t("profit.reportQtyWarning"), key: "quantityWarning", width: 46 },
     { header: t("inv.itemName"), key: "nameRaw", width: 40 },
+    { header: t("inv.supplierLegalType"), key: "supplierLegalType", width: 18 },
+    { header: t("inv.recipientName"), key: "recipient", width: 34 },
+    { header: t("inv.recipientLegalType"), key: "recipientLegalType", width: 18 },
   ];
 
+  const legalLabel = (v: string | null) => v === "fop" ? t("inv.legalFop") : v === "tov" ? t("inv.legalTov") : "";
   const lines = rows.map((line) => ({
     code: line.products?.profit_code || null, productId: line.product_id,
     name: line.products?.name ?? line.name_raw, nameRaw: line.name_raw,
     unit: line.unit, quantity: line.quantity, packageSize: line.package_size, packageUnit: line.package_unit,
     date: line.invoices.invoice_date, invoice: line.invoices.invoice_number,
     supplier: line.invoices.suppliers?.name ?? line.invoices.supplier_name_raw,
+    supplierLegalType: legalLabel(line.invoices.supplier_legal_type),
+    recipient: line.invoices.recipient_name,
+    recipientLegalType: legalLabel(line.invoices.recipient_legal_type),
     invoiceId: line.invoice_id, lineNo: line.line_no,
   })).sort((a, b) => a.date.localeCompare(b.date) || (a.supplier ?? "").localeCompare(b.supplier ?? "", "uk") ||
     (a.invoice ?? "").localeCompare(b.invoice ?? "") || a.invoiceId.localeCompare(b.invoiceId) || a.lineNo - b.lineNo);
