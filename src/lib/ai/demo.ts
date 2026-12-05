@@ -29,7 +29,7 @@ export async function demoExtraction(admin: SupabaseClient, orgId: string): Prom
       unit_price: f(price.toFixed(2), i === 2 ? 0.7 : 0.93),
       line_total: f(lineTotal.toFixed(2)),
       vat_rate: f("20", 0.8),
-      package_size: f(null, 0),
+      package_size: f(null, 0), package_unit: f(null, 0),
     };
   });
   const vat = total.div(6).toDecimalPlaces(2);

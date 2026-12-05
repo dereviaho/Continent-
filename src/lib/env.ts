@@ -15,6 +15,7 @@ export const env = {
   aiModel: opt("AI_MODEL"),
   anthropicKey: opt("ANTHROPIC_API_KEY"),
   openaiKey: opt("OPENAI_API_KEY"),
+  gatewayToken: opt("VERCEL_OIDC_TOKEN"),
   telegramToken: opt("TELEGRAM_BOT_TOKEN"),
   telegramWebhookSecret: opt("TELEGRAM_WEBHOOK_SECRET"),
   demoMode: opt("NEXT_PUBLIC_DEMO_MODE") === "true",
@@ -27,6 +28,7 @@ export function isSupabaseConfigured() {
 }
 
 export function isAiConfigured() {
+  if (env.aiProvider === "vercel_gateway") return Boolean(env.gatewayToken && env.aiModel?.match(/^[a-z0-9_-]+\/[a-z0-9_.-]+$/i));
   if (env.aiProvider === "openai") return Boolean(env.openaiKey);
   return Boolean(env.anthropicKey);
 }

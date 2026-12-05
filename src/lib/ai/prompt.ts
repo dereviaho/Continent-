@@ -11,6 +11,8 @@ Rules:
 - ЄДРПОУ: the seller's 8-digit code (or 10-digit ІПН for ФОП). Digits only.
 - items: every product line in order across all pages. Do not include subtotal/VAT/total rows, deliveries of returnable
   containers only if listed as a priced line. Keep product names verbatim (including grade, brand, packaging, processing).
+- Keep the written sales quantity and unit (e.g. 4 bottles); do not overwrite them with liters or kilograms.
+- For a package line, extract the printed volume or weight of ONE billed package only, including the unit. If a product description says 0.75 L per bottle, report package_size "0.75", package_unit "л". Do not use the number of bottles in a case as volume, or infer a missing capacity.
 - unit_price is the price per unit as printed in the price column; line_total is the line amount column.
 - prices_include_vat: true if line prices include VAT (ціна з ПДВ), false if without VAT (без ПДВ), null if unclear.
 - confidence: 0.95+ only for clearly printed, unambiguous values; handwritten or blurry values must have lower confidence.

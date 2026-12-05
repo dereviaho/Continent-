@@ -11,6 +11,7 @@ import { EmptyState, ExportLink, Money, PageHeader, Pagination, PaymentBadge, Pe
 import { Input, Select } from "@/components/ui/input";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
+import { previousKyivMonth } from "@/lib/profit-export";
 
 const PAGE = 30;
 const STATUSES = ["pending_review", "needs_fix", "recognizing", "uploaded", "recognition_error", "confirmed"];
@@ -47,6 +48,26 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <Link href="/invoices/upload" className={buttonVariants()}><Plus /> {t("inv.new")}</Link>
         </>}
       />
+      {can(session.role, "exportData") && restaurants?.length ? (
+        <details className="mb-4 rounded-xl border border-line bg-white px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium">{t("profit.reportTitle")}</summary>
+          <p className="mt-2 text-xs text-muted">{t("profit.reportFootnote")}</p>
+          <form className="mt-3 flex flex-wrap items-end gap-2" action="/api/export/profit-receipts" method="get">
+            <label className="min-w-40 flex-1 text-xs text-muted">
+              {t("inv.restaurant")}
+              <Select className="mt-1" name="restaurant" defaultValue={f.restaurant ?? (restaurants.length === 1 ? restaurants[0].id : "")} required>
+                <option value="">—</option>
+                {restaurants.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </Select>
+            </label>
+            <label className="min-w-36 text-xs text-muted">
+              {t("an.p.month")}
+              <Input className="mt-1" name="month" type="month" defaultValue={previousKyivMonth()} required />
+            </label>
+            <button type="submit" className={buttonVariants()}>{t("profit.reportDownload")}</button>
+          </form>
+        </details>
+      ) : null}
       <PeriodFilter base="/invoices" sp={sp} period={f.period} from={f.from} to={f.to} t={t} />
 
       <details className="group mb-4" open={Boolean(f.q || f.product || f.restaurant || f.supplier || f.status || f.payment || f.amountFrom || f.amountTo) || undefined}>

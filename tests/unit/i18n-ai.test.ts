@@ -24,7 +24,7 @@ const sample: Extraction = {
   supplier_name: f("ТОВ Тест"), supplier_edrpou: f("ЄДРПОУ 1234 5678"), invoice_number: f("15"), invoice_date: f("31.12.2026"),
   subtotal: f("1 000,00"), vat_amount: f("200"), total_amount: f("1200 грн"), vat_rate: f("20"),
   prices_include_vat: { value: true, confidence: 0.9 },
-  items: [{ name: f("Картопля"), quantity: f("10,5"), unit: f("Кг."), unit_price: f("20"), line_total: f("210"), vat_rate: f(null, 0), package_size: f(null, 0) }],
+  items: [{ name: f("Картопля"), quantity: f("10,5"), unit: f("Кг."), unit_price: f("20"), line_total: f("210"), vat_rate: f(null, 0), package_size: f(null, 0), package_unit: f(null, 0) }],
   doubts: [], overall_confidence: 0.9,
 };
 

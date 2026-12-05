@@ -4,6 +4,7 @@ import { decimalString, isoDate, optionalDecimal, optionalIsoDate, optionalText 
 export const confirmItemSchema = z.object({
   name_raw: z.string().trim().min(1).max(500),
   product_id: z.string().uuid().nullable().optional(),
+  profit_code: z.string().trim().min(1).max(100).nullable().optional(),
   new_product: z
     .object({
       name: z.string().trim().min(1).max(300),
