@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { MAX_FILE_BYTES, mimeCompatible, sha256Hex, sniffMime } from "@/lib/files";
 import { recognizeInvoice } from "@/lib/ai/recognize";
 import { notifyInvoiceEvent } from "@/lib/notifications";
-import { env, isAiConfigured } from "@/lib/env";
+import { env, getGatewayToken, isAiConfigured } from "@/lib/env";
 
 export const maxDuration = 300;
 
@@ -13,7 +13,7 @@ export const maxDuration = 300;
  * Крок 2: сервер перевіряє реально завантажені файли (сигнатура, розмір, хеш),
  * позначає можливі дублікати та запускає розпізнавання у фоні.
  */
-export const POST = apiRoute<{ id: string }>({ capability: "uploadInvoices" }, async (_req, { params }) => {
+export const POST = apiRoute<{ id: string }>({ capability: "uploadInvoices" }, async (req, { params }) => {
   const id = uuid.parse(params.id);
   const supabase = await createClient();
   const { data: inv } = await supabase.from("invoices").select("id, organization_id, status").eq("id", id).maybeSingle();
@@ -43,7 +43,8 @@ export const POST = apiRoute<{ id: string }>({ capability: "uploadInvoices" }, a
     if (verified.error) dbError(verified.error);
   }
 
-  const automatic = isAiConfigured() || env.demoMode;
+  const token = env.aiProvider === "vercel_gateway" ? getGatewayToken(req.headers) : undefined;
+  const automatic = isAiConfigured(req.headers) || env.demoMode;
   const status = automatic ? "recognizing" : "pending_review";
   const { data: started, error } = await admin.from("invoices")
     .update({ status, is_duplicate_suspect: duplicateFile, ...(automatic ? {} : { recognition: { manual: true } }) })
@@ -58,7 +59,7 @@ export const POST = apiRoute<{ id: string }>({ capability: "uploadInvoices" }, a
     if (duplicateFile) {
       try { await notifyInvoiceEvent("duplicate_invoice", id); } catch { console.warn("[finalize] duplicate notification failed"); }
     }
-    if (automatic) await recognizeInvoice(id);
+    if (automatic) await recognizeInvoice(id, token);
   });
   return { invoice_id: id, status, duplicate_file: duplicateFile };
 });

@@ -13,7 +13,7 @@ import { sanitizeExtraction } from "@/lib/ai/sanitize";
 import { notifyInvoiceEvent } from "@/lib/notifications";
 
 /** Повний цикл розпізнавання накладної. Викликається у фоні після завантаження. */
-export async function recognizeInvoice(invoiceId: string): Promise<void> {
+export async function recognizeInvoice(invoiceId: string, requestGatewayToken?: string): Promise<void> {
   const admin = createAdminClient();
   const { data: inv } = await admin.from("invoices").select("id, organization_id, restaurant_id, status, is_duplicate_suspect").eq("id", invoiceId).maybeSingle();
   if (!inv) return;
@@ -22,7 +22,7 @@ export async function recognizeInvoice(invoiceId: string): Promise<void> {
   await admin.from("invoices").update({ status: "recognizing", recognition_error: null }).eq("id", invoiceId);
 
   try {
-    const ai = getAiProvider();
+    const ai = getAiProvider(requestGatewayToken);
     let extraction: Extraction;
     let demo = false;
 

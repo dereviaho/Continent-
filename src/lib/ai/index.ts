@@ -1,5 +1,5 @@
 import "server-only";
-import { env, isAiConfigured } from "@/lib/env";
+import { env, getGatewayToken, isAiConfigured } from "@/lib/env";
 import { AnthropicProvider } from "./providers/anthropic";
 import { OpenAIProvider } from "./providers/openai";
 import type { AiProvider } from "./providers/types";
@@ -10,12 +10,13 @@ export const DEFAULT_MODELS: Record<string, string> = {
 };
 
 /** Провайдер обирається змінною AI_PROVIDER на сервері. Ключі — лише на сервері. */
-export function getAiProvider(): AiProvider | null {
+export function getAiProvider(requestGatewayToken?: string): AiProvider | null {
   if (!isAiConfigured()) return null;
   const effort = (process.env.AI_EFFORT as "low" | "medium" | "high" | undefined) ?? "medium";
   if (env.aiProvider === "vercel_gateway") {
     // This opt-in uses short-lived Vercel OIDC, not a provider key.
-    return new OpenAIProvider(env.gatewayToken!, env.aiModel!, "vercel_gateway");
+    const token = requestGatewayToken ?? getGatewayToken();
+    return token ? new OpenAIProvider(token, env.aiModel!, "vercel_gateway") : null;
   }
   if (env.aiProvider === "openai") {
     return new OpenAIProvider(env.openaiKey!, env.aiModel ?? DEFAULT_MODELS.openai);
