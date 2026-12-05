@@ -12,6 +12,7 @@ import { checkInvoiceMath, type MathIssue } from "@/lib/invoice-math";
 import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { normalizeUnit } from "@/lib/normalize";
+import { isValidUkrainianIban } from "@/lib/validation/invoice";
 import { matchProfit, profitName, type ProfitEntry } from "@/lib/profit-match";
 import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
 
@@ -36,6 +37,11 @@ export interface EditorItem {
 
 export interface EditorInitial {
   supplier: { id: string | null; name: string; edrpou: string };
+  supplier_legal_type: "" | "fop" | "tov";
+  supplier_iban: string;
+  recipient_legal_type: "" | "fop" | "tov";
+  recipient_name: string;
+  recipient_edrpou: string;
   invoice_number: string;
   invoice_date: string;
   subtotal: string;
@@ -46,13 +52,13 @@ export interface EditorInitial {
   due_date: string;
   review_comment: string;
   items: EditorItem[];
-  conf: Partial<Record<"supplier_name" | "supplier_edrpou" | "invoice_number" | "invoice_date" | "subtotal" | "vat_amount" | "total_amount", number>>;
+  conf: Partial<Record<"supplier_name" | "supplier_edrpou" | "supplier_legal_type" | "supplier_iban" | "recipient_legal_type" | "recipient_name" | "recipient_edrpou" | "invoice_number" | "invoice_date" | "subtotal" | "vat_amount" | "total_amount", number>>;
 }
 
 const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "бан", "пач"];
 const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
-export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [] }: {
+export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], requirePhotoReview = false }: {
   invoiceId: string;
   version: number;
   initial: EditorInitial;
@@ -63,11 +69,14 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   tolerance: number;
   onCancel?: () => void;
   profitCatalogue?: readonly ProfitEntry[];
+  requirePhotoReview?: boolean;
 }) {
   const { t } = useT();
   const toast = useToast();
   const router = useRouter();
   const [s, setS] = useState(initial);
+  const [reviewedForm, setReviewedForm] = useState<EditorInitial | null>(null);
+  const needsReview = requirePhotoReview && reviewedForm !== s;
   const [busy, setBusy] = useState(false);
   const [profitSearchFor, setProfitSearchFor] = useState<string | null>(null);
   const [profitQuery, setProfitQuery] = useState("");
@@ -110,10 +119,14 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   }
 
   async function confirm() {
+    if (needsReview) { toast(t("inv.photoReviewRequired"), "error"); return; }
     if (mode === "edit" && !editReason.trim()) {
       toast(`${t("inv.editReason")}: ${t("common.required")}`, "error");
       return;
     }
+    const iban = s.supplier_iban.replace(/\s/g, "").toUpperCase();
+    if (iban && !isValidUkrainianIban(iban)) { toast(t("err.supplier_iban_invalid"), "error"); return; }
+    if (s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
     setBusy(true);
     setDupOf(null);
     try {
@@ -121,6 +134,11 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
         body: {
           version,
           supplier: { id: s.supplier.id, name: s.supplier.name, edrpou: s.supplier.edrpou || null },
+          supplier_legal_type: s.supplier_legal_type || null,
+          supplier_iban: iban || null,
+          recipient_legal_type: s.recipient_legal_type || null,
+          recipient_name: s.recipient_name.trim() || null,
+          recipient_edrpou: s.recipient_edrpou || null,
           invoice_number: s.invoice_number,
           invoice_date: s.invoice_date,
           subtotal: s.subtotal || null,
@@ -201,6 +219,30 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
         <Field label={t("inv.edrpou")}>
           <Input inputMode="numeric" value={s.supplier.edrpou} doubt={doubt(s.conf.supplier_edrpou, s.supplier.edrpou)}
             onChange={(e) => setS({ ...s, supplier: { ...s.supplier, edrpou: e.target.value.replace(/\D/g, "").slice(0, 10) } })} />
+        </Field>
+        <Field label={t("inv.supplierLegalType")}>
+          <Select value={s.supplier_legal_type} onChange={(e) => setS({ ...s, supplier_legal_type: e.target.value as EditorInitial["supplier_legal_type"] })}>
+            <option value="">—</option><option value="fop">{t("inv.legalFop")}</option><option value="tov">{t("inv.legalTov")}</option>
+          </Select>
+        </Field>
+        <Field label={t("inv.supplierIban")} className="sm:col-span-2">
+          <Input value={s.supplier_iban} maxLength={100} autoCapitalize="characters" autoComplete="off" spellCheck={false}
+            doubt={doubt(s.conf.supplier_iban, s.supplier_iban) || Boolean(s.supplier_iban && !isValidUkrainianIban(s.supplier_iban.replace(/\s/g, "").toUpperCase()))}
+            onChange={(e) => setS({ ...s, supplier_iban: e.target.value })} />
+          <span className="text-xs text-muted">{t("inv.supplierIbanHint")}</span>
+        </Field>
+        <Field label={t("inv.recipientName")} className="sm:col-span-2">
+          <Input maxLength={300} value={s.recipient_name} doubt={doubt(s.conf.recipient_name, s.recipient_name)}
+            onChange={(e) => setS({ ...s, recipient_name: e.target.value })} />
+        </Field>
+        <Field label={t("inv.recipientLegalType")}>
+          <Select value={s.recipient_legal_type} onChange={(e) => setS({ ...s, recipient_legal_type: e.target.value as EditorInitial["recipient_legal_type"] })}>
+            <option value="">—</option><option value="fop">{t("inv.legalFop")}</option><option value="tov">{t("inv.legalTov")}</option>
+          </Select>
+        </Field>
+        <Field label={t("inv.recipientTaxCode")}>
+          <Input inputMode="numeric" value={s.recipient_edrpou} doubt={doubt(s.conf.recipient_edrpou, s.recipient_edrpou)}
+            onChange={(e) => setS({ ...s, recipient_edrpou: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
         </Field>
         <Field label={t("inv.number")}>
           <Input value={s.invoice_number} doubt={doubt(s.conf.invoice_number, s.invoice_number)} onChange={(e) => setS({ ...s, invoice_number: e.target.value })} required />
@@ -359,11 +401,17 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
       </div>
 
       <div className="sticky bottom-20 z-10 flex flex-col gap-2 rounded-2xl border border-line bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:justify-end lg:bottom-4">
+        {requirePhotoReview ? (
+          <label className="flex items-center gap-2 text-sm sm:mr-auto">
+            <input type="checkbox" checked={!needsReview} onChange={(e) => setReviewedForm(e.target.checked ? s : null)} />
+            <span>{t("inv.photoReviewChecked")}</span>
+          </label>
+        ) : null}
         {mode === "edit" && onCancel ? <Button variant="ghost" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button> : null}
         {mode === "confirm" && canMarkFix ? (
           <Button variant="outline" onClick={markFix} disabled={busy}><Wrench /> {t("inv.markNeedsFix")}</Button>
         ) : null}
-        <Button variant="success" size="lg" onClick={confirm} disabled={busy || !s.items.length}>
+        <Button variant="success" size="lg" onClick={confirm} disabled={busy || !s.items.length || needsReview}>
           {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
           {busy ? t("inv.confirming") : mode === "edit" ? t("inv.saveChanges") : t("inv.confirm")}
         </Button>

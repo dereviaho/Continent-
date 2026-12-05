@@ -34,6 +34,11 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
     p_expected_version: body.version,
     p_data: {
       supplier: { id: body.supplier.id ?? null, name: body.supplier.name, edrpou },
+      ...(body.supplier_legal_type === undefined ? {} : { supplier_legal_type: body.supplier_legal_type }),
+      ...(body.recipient_legal_type === undefined ? {} : { recipient_legal_type: body.recipient_legal_type }),
+      ...(body.recipient_name === undefined ? {} : { recipient_name: body.recipient_name }),
+      ...(body.recipient_edrpou === undefined ? {} : { recipient_edrpou: body.recipient_edrpou }),
+      ...(body.supplier_iban === undefined ? {} : { supplier_iban: body.supplier_iban }),
       invoice_number: body.invoice_number,
       invoice_date: body.invoice_date,
       subtotal: body.subtotal,

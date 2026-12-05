@@ -6,6 +6,11 @@ const Field = z.object({
   confidence: z.number().describe("0..1 — how sure you are the value is read correctly"),
 });
 
+const LegalType = z.object({
+  value: z.enum(["fop", "tov"]).nullable().describe("fop for ФОП, tov for ТОВ, otherwise null"),
+  confidence: z.number(),
+});
+
 const Item = z.object({
   name: Field.describe("Product name exactly as written in the document"),
   quantity: Field.describe("Decimal number with dot, e.g. '12.5'"),
@@ -22,6 +27,11 @@ export const ExtractionSchema = z.object({
   language: z.enum(["uk", "ru", "en", "mixed", "unknown"]),
   handwritten: z.boolean(),
   supplier_name: Field,
+  supplier_legal_type: LegalType,
+  supplier_iban: Field,
+  recipient_legal_type: LegalType,
+  recipient_name: Field,
+  recipient_edrpou: Field,
   supplier_edrpou: Field.describe("ЄДРПОУ / ІПН code of the supplier, digits only (8 or 10 digits)"),
   invoice_number: Field,
   invoice_date: Field.describe("Date in ISO format YYYY-MM-DD"),

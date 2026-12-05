@@ -11,7 +11,7 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { MAX_FILES, MAX_FILE_BYTES, resolveDeclaredMime } from "@/lib/files";
 import { CameraCapture } from "./camera-capture";
 
-export function InvoiceUploader({ restaurants, compact }: { restaurants: { id: string; name: string }[]; compact?: boolean }) {
+export function InvoiceUploader({ restaurants, compact, recognitionAvailable }: { restaurants: { id: string; name: string }[]; compact?: boolean; recognitionAvailable: boolean }) {
   const { t } = useT();
   const toast = useToast();
   const router = useRouter();
@@ -136,7 +136,7 @@ export function InvoiceUploader({ restaurants, compact }: { restaurants: { id: s
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <Button size="lg" className="flex-1" disabled={!files.length || busy || !restaurantId} onClick={submit}>
               {busy ? <Loader2 className="animate-spin" /> : <Upload />}
-              {busy ? t("upload.sending") : t("upload.send")}
+              {busy ? t("upload.sending") : t(recognitionAvailable ? "upload.send" : "upload.savePhoto")}
             </Button>
             <Button size="lg" variant="ghost" disabled={busy || !restaurantId} onClick={manual}>
               <PencilLine /> {t("upload.manual")}

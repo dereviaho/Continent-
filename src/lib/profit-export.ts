@@ -26,13 +26,13 @@ export interface ProfitReceiptLine {
 
 const unitKey = (unit: string) => unit.trim().toLowerCase().replace(/\.$/, "");
 const units = [
-  ["л", 1, ["л", "l", "ltr", "литр", "литры", "літр", "літри", "liter", "litre"]],
+  ["л", 1, ["л", "лтр", "l", "ltr", "литр", "литры", "літр", "літри", "liter", "litre"]],
   ["л", 1000, ["мл", "ml", "мілілітр", "миллилитр"]],
   ["кг", 1, ["кг", "kg", "кіло", "кило", "кілограм", "килограмм"]],
   ["кг", 1000, ["г", "гр", "g", "грам", "грамм"]],
 ] as const;
 const measurement = (unit: string) => units.find(([, , aliases]) => (aliases as readonly string[]).includes(unitKey(unit)));
-const packages = new Set(["шт", "штука", "шт.", "piece", "pc", "pcs", "од", "бут", "бутылка", "бутылки", "пляш", "пляшка", "пляшки", "bottle", "bottles",
+const packages = new Set(["шт", "штука", "шт.", "piece", "pc", "pcs", "од", "пл", "бут", "бутылка", "бутылки", "пляш", "пляшка", "пляшки", "bottle", "bottles",
   "уп", "упак", "упаковка", "пач", "пачка", "пак", "пакет", "pack", "package", "кор", "короб", "коробка", "ящ", "ящик", "box", "банка", "бан", "can", "кег", "keg"]);
 
 export function normalizeProfitReceipt(line: ProfitReceiptLine) {
