@@ -265,7 +265,7 @@ export async function seedDemo(opts: SeedOptions): Promise<{ organizationId: str
     supplier_name: f(sup.name), supplier_edrpou: f(sup.edrpou, 0.9), invoice_number: f(number, 0.9), invoice_date: f(isoDaysAgo(1), 0.9),
     subtotal: f(subtotal, 0.9), vat_amount: f(vat, 0.9), total_amount: f(total, 0.95), vat_rate: f("20", 0.9),
     prices_include_vat: { value: true, confidence: 0.8 },
-    items: lines.map(([name, qty, unit, price, lt, conf]) => ({ name: f(name, conf), quantity: f(qty), unit: f(unit), unit_price: f(price, conf), line_total: f(lt), vat_rate: f("20", 0.8), package_size: f(null, 0) })),
+    items: lines.map(([name, qty, unit, price, lt, conf]) => ({ name: f(name, conf), quantity: f(qty), unit: f(unit), unit_price: f(price, conf), line_total: f(lt), vat_rate: f("20", 0.8), package_size: f(null, 0), package_unit: f(null, 0) })),
     doubts: ["ТЕСТ: приклад зауваження ІІ — перевірте ціну в рядку 2"], overall_confidence: 0.82,
   });
   const chefRest = restByName.get("Happy Grill Bar")!;

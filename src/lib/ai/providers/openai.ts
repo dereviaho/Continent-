@@ -8,16 +8,20 @@ import type { z } from "zod";
 
 /** Альтернативний провайдер (AI_PROVIDER=openai). */
 export class OpenAIProvider implements AiProvider {
-  readonly name = "openai";
   private client: OpenAI;
-  constructor(apiKey: string, readonly model: string) {
-    this.client = new OpenAI({ apiKey, maxRetries: 2, timeout: 240_000 });
+  constructor(apiKey: string, readonly model: string, readonly name = "openai") {
+    const gateway = this.name === "vercel_gateway";
+    this.client = new OpenAI({
+      apiKey, maxRetries: gateway ? 0 : 2, timeout: 240_000,
+      ...(gateway ? { baseURL: "https://ai-gateway.vercel.sh/v1" } : {}),
+    });
   }
 
   private async run<T>(system: string, content: OpenAI.Chat.ChatCompletionContentPart[], schema: z.ZodType, name: string): Promise<T> {
     try {
       const res = await this.client.chat.completions.create({
         model: this.model,
+        ...(this.name === "vercel_gateway" ? { max_completion_tokens: 8000 } : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content },
@@ -34,7 +38,8 @@ export class OpenAIProvider implements AiProvider {
       if (e instanceof AiError) throw e;
       if (e instanceof OpenAI.AuthenticationError) throw new AiError("ai_auth_failed");
       if (e instanceof OpenAI.RateLimitError) throw new AiError("ai_rate_limited");
-      if (e instanceof OpenAI.APIError) throw new AiError("ai_unavailable", e.message);
+      if (e instanceof OpenAI.APIError && e.status === 402) throw new AiError("ai_quota_exhausted");
+      if (e instanceof OpenAI.APIError) throw new AiError("ai_unavailable");
       if (e instanceof SyntaxError) throw new AiError("ai_invalid_output");
       throw e;
     }

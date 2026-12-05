@@ -35,8 +35,8 @@ describe.skipIf(!enabled)("розпізнавання ІІ та Telegram (імі
       subtotal: f("1566.67"), vat_amount: f("313.33"), total_amount: f("1880.00"), vat_rate: f("20"),
       prices_include_vat: { value: true, confidence: 0.9 },
       items: [
-        { name: f("Картофель", 0.97), quantity: f("40"), unit: f("кг."), unit_price: f("23,00"), line_total: f("920.00"), vat_rate: f("20"), package_size: f(null, 0) },
-        { name: f(productName, 0.6), quantity: f("12"), unit: f("кг"), unit_price: f("80.00", 0.55), line_total: f("960.00"), vat_rate: f("20"), package_size: f(null, 0) },
+        { name: f("Картофель", 0.97), quantity: f("40"), unit: f("кг."), unit_price: f("23,00"), line_total: f("920.00"), vat_rate: f("20"), package_size: f(null, 0), package_unit: f(null, 0) },
+        { name: f(productName, 0.6), quantity: f("12"), unit: f("кг"), unit_price: f("80.00", 0.55), line_total: f("960.00"), vat_rate: f("20"), package_size: f(null, 0), package_unit: f(null, 0) },
       ],
       doubts: ["Рядок 2: ціна читається нечітко"], overall_confidence: 0.86,
     };

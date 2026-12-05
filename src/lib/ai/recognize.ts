@@ -15,7 +15,7 @@ import { notifyInvoiceEvent } from "@/lib/notifications";
 /** Повний цикл розпізнавання накладної. Викликається у фоні після завантаження. */
 export async function recognizeInvoice(invoiceId: string): Promise<void> {
   const admin = createAdminClient();
-  const { data: inv } = await admin.from("invoices").select("id, organization_id, restaurant_id, status").eq("id", invoiceId).maybeSingle();
+  const { data: inv } = await admin.from("invoices").select("id, organization_id, restaurant_id, status, is_duplicate_suspect").eq("id", invoiceId).maybeSingle();
   if (!inv) return;
   if (inv.status === "confirmed") return;
 
@@ -61,7 +61,7 @@ export async function recognizeInvoice(invoiceId: string): Promise<void> {
     }
 
     const lines = extraction.items.map((it) => ({ name: it.name.value ?? "", unit: it.unit.value ?? "шт" }));
-    const matches = await suggestProducts(admin, inv.organization_id, supplierId, lines, demo ? null : ai);
+    const matches = await suggestProducts(admin, inv.organization_id, supplierId, lines, demo || ai?.name === "vercel_gateway" ? null : ai);
 
     const { data: tolSetting } = await admin.from("settings").select("value")
       .eq("organization_id", inv.organization_id).eq("key", "math_tolerance").maybeSingle();
@@ -105,7 +105,7 @@ export async function recognizeInvoice(invoiceId: string): Promise<void> {
       vat_amount: extraction.vat_amount.value,
       total_amount: extraction.total_amount.value,
       prices_include_vat: extraction.prices_include_vat.value ?? true,
-      is_duplicate_suspect: Boolean(duplicateOf),
+      is_duplicate_suspect: Boolean(duplicateOf || inv.is_duplicate_suspect),
       duplicate_of: duplicateOf,
     }).eq("id", invoiceId);
 

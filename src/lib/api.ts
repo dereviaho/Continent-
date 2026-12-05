@@ -102,7 +102,7 @@ export function dbError(error: { message: string; code?: string; details?: strin
     "invoice_number_required", "invoice_date_required", "invoice_date_invalid", "supplier_required", "edrpou_invalid",
     "items_required", "too_many_items", "item_name_required", "item_quantity_invalid", "item_price_invalid",
     "product_not_found", "total_less_than_paid", "payment_requires_confirmed_invoice", "payment_exceeds_debt",
-    "merge_incompatible_units", "merge_profit_code_source", "same_product", "forbidden", "not_authenticated",
+    "merge_incompatible_units", "merge_profit_code_source", "profit_code_unknown", "profit_code_mismatch", "same_product", "forbidden", "not_authenticated",
   ];
   const code = known.find((k) => error.message.includes(k));
   if (code) {

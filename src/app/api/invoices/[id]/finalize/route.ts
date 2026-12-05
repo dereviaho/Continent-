@@ -1,10 +1,11 @@
 import { after } from "next/server";
-import { apiRoute, ApiError, uuid } from "@/lib/api";
+import { apiRoute, ApiError, dbError, uuid } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MAX_FILE_BYTES, mimeCompatible, sha256Hex, sniffMime } from "@/lib/files";
 import { recognizeInvoice } from "@/lib/ai/recognize";
 import { notifyInvoiceEvent } from "@/lib/notifications";
+import { env, isAiConfigured } from "@/lib/env";
 
 export const maxDuration = 300;
 
@@ -38,13 +39,26 @@ export const POST = apiRoute<{ id: string }>({ capability: "uploadInvoices" }, a
     const { data: same } = await admin.from("invoice_files").select("id").eq("organization_id", inv.organization_id)
       .eq("sha256", sha).neq("invoice_id", id).limit(1);
     if (same?.length) duplicateFile = true;
-    await admin.from("invoice_files").update({ sha256: sha, size_bytes: buf.byteLength, is_verified: true }).eq("id", f.id);
+    const verified = await admin.from("invoice_files").update({ sha256: sha, size_bytes: buf.byteLength, is_verified: true }).eq("id", f.id);
+    if (verified.error) dbError(verified.error);
   }
 
-  await admin.from("invoices").update({ status: "recognizing", is_duplicate_suspect: duplicateFile }).eq("id", id);
-  after(async () => {
-    if (duplicateFile) await notifyInvoiceEvent("duplicate_invoice", id);
-    await recognizeInvoice(id);
+  const automatic = isAiConfigured() || env.demoMode;
+  const status = automatic ? "recognizing" : "pending_review";
+  const { data: started, error } = await admin.from("invoices")
+    .update({ status, is_duplicate_suspect: duplicateFile, ...(automatic ? {} : { recognition: { manual: true } }) })
+    .eq("id", id).eq("status", "uploaded").select("status").maybeSingle();
+  if (error) dbError(error);
+  if (!started) {
+    const current = await supabase.from("invoices").select("status").eq("id", id).maybeSingle();
+    if (!current.data) throw new ApiError(404, "invoice_not_found");
+    return { invoice_id: id, status: current.data.status };
+  }
+  if (automatic || duplicateFile) after(async () => {
+    if (duplicateFile) {
+      try { await notifyInvoiceEvent("duplicate_invoice", id); } catch { console.warn("[finalize] duplicate notification failed"); }
+    }
+    if (automatic) await recognizeInvoice(id);
   });
-  return { invoice_id: id, status: "recognizing", duplicate_file: duplicateFile };
+  return { invoice_id: id, status, duplicate_file: duplicateFile };
 });

@@ -34,6 +34,7 @@ export function sanitizeExtraction(x: Extraction): Extraction {
       line_total: num(it.line_total),
       vat_rate: num(it.vat_rate),
       package_size: num(it.package_size),
+      package_unit: { ...it.package_unit, value: it.package_unit.value ? normalizeUnit(it.package_unit.value) : null },
     })),
   };
 }

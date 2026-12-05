@@ -13,7 +13,8 @@ const Item = z.object({
   unit_price: Field.describe("Price per unit, decimal with dot"),
   line_total: Field.describe("Line total amount, decimal with dot"),
   vat_rate: Field.describe("VAT rate percent for the line if shown, e.g. '20'"),
-  package_size: Field.describe("Package size if the unit is a package, e.g. '0.5' for 0.5 л bottle; null otherwise"),
+  package_size: Field.describe("Amount in ONE billed bottle, bag or package, e.g. '0.75' for one 0.75 L bottle. Use only a clearly printed size, not the case configuration or the line total."),
+  package_unit: Field.describe("Printed measurement for package_size: kg, g, L, or mL. Null when it is not printed or readable."),
 });
 
 export const ExtractionSchema = z.object({

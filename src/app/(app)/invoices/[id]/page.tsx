@@ -14,13 +14,15 @@ import { PaymentsPanel } from "@/components/invoices/payments-panel";
 import type { Extraction } from "@/lib/ai/schema";
 import type { LineSuggestion } from "@/lib/ai/matching";
 import { formatMoney, formatNumber } from "@/lib/money";
+import { env, isAiConfigured } from "@/lib/env";
+import type { ProfitEntry } from "@/lib/profit-match";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
 
 interface ItemRow {
   id: string; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
-  line_total: string; vat_rate: string | null; package_size: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
+  line_total: string; vat_rate: string | null; package_size: string | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
 }
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -37,10 +39,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     .maybeSingle();
   if (!inv) notFound();
 
+  const canRetryRecognition = isAiConfigured() || env.demoMode;
   const orgWide = can(session.role, "viewFinance");
   const [{ data: files }, { data: items }, { data: alerts }, { data: categories }, { data: suppliers }, { data: settings }, payments, { data: revisions }] = await Promise.all([
     supabase.from("invoice_files").select("id, original_name, mime_type, size_bytes, page_no").eq("invoice_id", id).order("page_no"),
-    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
+    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, package_unit, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
     supabase.from("price_alerts").select("id, invoice_item_id, previous_price, new_price, diff, diff_pct, direction, previous_date, previous_invoice_id, unit, products(name)").eq("invoice_id", id),
     supabase.from("product_categories").select("id, code, name").eq("is_archived", false).order("sort_order"),
     supabase.from("suppliers").select("id, name, edrpou").eq("is_archived", false).order("name").limit(2000),
@@ -59,6 +62,18 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   const status = inv.status as string;
   const reviewable = ["pending_review", "needs_fix", "recognition_error", "uploaded"].includes(status) && status !== "recognizing";
+
+  const profitCatalogue: ProfitEntry[] = [];
+  if (reviewable) {
+    // Fetch the complete reference catalogue in bounded chunks.
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await supabase.from("profit_catalogue").select("code,name")
+        .eq("organization_id", session.organizationId).order("code").range(offset, offset + 499);
+      if (error) { profitCatalogue.length = 0; break; }
+      profitCatalogue.push(...data);
+      if (data.length < 500) break;
+    }
+  }
 
   // Resolve current catalogue codes, not OCR-generated codes or stale snapshots.
   const candidateIds = [...new Set((reviewable ? (rec?.matches ?? []) : []).flatMap((m) => [
@@ -90,11 +105,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       return {
         key: `r${i}`,
         name_raw: v(it.name), quantity: v(it.quantity), unit: v(it.unit) || "шт", unit_price: v(it.unit_price), line_total: v(it.line_total),
-        package_size: v(it.package_size), vat_rate: v(it.vat_rate),
+        package_size: v(it.package_size), package_unit: v(it.package_unit), vat_rate: v(it.vat_rate),
         product: { product_id: current ? auto?.product_id ?? null : null, product_label: current?.name ?? null, product_unit: current?.base_unit ?? null, profit_code: current?.profit_code ?? null },
         suggestion: m ? { source: m.source, confidence: m.confidence, reason: m.reason, candidates, product_id: m.product_id } : null,
         newCategoryId: otherCat,
-        conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total) },
+        conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total), package_size: c(it.package_size), package_unit: c(it.package_unit) },
       };
     });
     const known = rec?.supplier_id ? sups.find((s) => s.id === rec.supplier_id) : null;
@@ -103,7 +118,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), vat_amount: v(x?.vat_amount),
       total_amount: v(x?.total_amount), vat_rate: v(x?.vat_rate), prices_include_vat: x?.prices_include_vat?.value ?? true,
       due_date: inv.due_date ?? "", review_comment: inv.review_comment ?? "",
-      items: editorItems.length ? editorItems : [{ key: "n0", name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: otherCat, conf: {} }],
+      items: editorItems.length ? editorItems : [{ key: "n0", name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", package_unit: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: otherCat, conf: {} }],
       conf: x ? {
         supplier_name: c(x.supplier_name), supplier_edrpou: x.supplier_edrpou.value ? c(x.supplier_edrpou) : undefined, invoice_number: c(x.invoice_number),
         invoice_date: c(x.invoice_date), subtotal: x.subtotal.value ? c(x.subtotal) : undefined, vat_amount: x.vat_amount.value ? c(x.vat_amount) : undefined, total_amount: c(x.total_amount),
@@ -118,7 +133,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     review_comment: inv.review_comment ?? "",
     items: itemRows.map((it) => ({
       key: it.id, name_raw: it.name_raw, quantity: String(Number(it.quantity)), unit: it.unit, unit_price: String(Number(it.unit_price)),
-      line_total: it.line_total, package_size: it.package_size ?? "", vat_rate: it.vat_rate ?? "",
+      line_total: it.line_total, package_size: it.package_size ?? "", package_unit: it.package_unit ?? "", vat_rate: it.vat_rate ?? "",
       product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null, profit_code: it.products?.profit_code ?? null },
       suggestion: null, newCategoryId: otherCat, conf: {},
     })),
@@ -227,14 +242,20 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {status === "recognition_error" ? (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-up-soft px-4 py-3 text-sm text-up">
                   <span>{t(`ai.${inv.recognition_error ?? "generic"}`) !== `ai.${inv.recognition_error}` ? t(`ai.${inv.recognition_error}`) : t("ai.generic")} {t("inv.errorHint")}</span>
-                  {files?.length ? <RetryButton invoiceId={id} /> : null}
+                  {files?.length && canRetryRecognition ? <RetryButton invoiceId={id} /> : null}
+                </div>
+              ) : null}
+              {status === "pending_review" && rec?.manual && files?.length ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-4 py-3 text-sm">
+                  <span>{t(canRetryRecognition ? "upload.manualDraftReadyForAi" : "upload.manualDraftSaved")}</span>
+                  {canRetryRecognition ? <RetryButton invoiceId={id} /> : null}
                 </div>
               ) : null}
               {reviewable ? (
                 <>
                   <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
                   <InvoiceEditor invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
-                    canMarkFix={status === "pending_review"} tolerance={tolerance} />
+                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} />
                 </>
               ) : null}
             </div>

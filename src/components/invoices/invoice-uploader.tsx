@@ -58,9 +58,9 @@ export function InvoiceUploader({ restaurants, compact }: { restaurants: { id: s
         const { error } = await supabase.storage.from("invoices").uploadToSignedUrl(u.path, u.token, files[i], { contentType: u.mime, upsert: false });
         if (error) throw new Error(error.message);
       }
-      const fin = await api<{ duplicate_file?: boolean }>(`/api/invoices/${res.invoice_id}/finalize`, { body: {} });
+      const fin = await api<{ duplicate_file?: boolean; status?: string }>(`/api/invoices/${res.invoice_id}/finalize`, { body: {} });
       if (fin.duplicate_file) toast(t("upload.duplicateFile"), "error");
-      else toast(t("upload.done"));
+      else toast(t(fin.status === "pending_review" ? "upload.manualDraftSaved" : "upload.done"));
       keyRef.current = newIdempotencyKey();
       setFiles([]);
       router.push(`/invoices/${res.invoice_id}`);

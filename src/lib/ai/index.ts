@@ -13,6 +13,10 @@ export const DEFAULT_MODELS: Record<string, string> = {
 export function getAiProvider(): AiProvider | null {
   if (!isAiConfigured()) return null;
   const effort = (process.env.AI_EFFORT as "low" | "medium" | "high" | undefined) ?? "medium";
+  if (env.aiProvider === "vercel_gateway") {
+    // This opt-in uses short-lived Vercel OIDC, not a provider key.
+    return new OpenAIProvider(env.gatewayToken!, env.aiModel!, "vercel_gateway");
+  }
   if (env.aiProvider === "openai") {
     return new OpenAIProvider(env.openaiKey!, env.aiModel ?? DEFAULT_MODELS.openai);
   }
