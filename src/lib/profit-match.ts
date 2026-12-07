@@ -6,18 +6,58 @@ export function profitName(value: string) {
   return normalizeText(value.normalize("NFC").replace(/\s*,?\s*\((?:кг|г|л|лтр|мл|шт\.?|пл\.?|порц\.?)\)\s*$/iu, ""));
 }
 const digits = (v: string) => v.match(/\d+/g)?.join(" ") ?? "";
+// Keep identifiers, strengths and pack sizes literal; normalize decimal punctuation only.
+const wordSetKey = (v: string) => v.split(" ").sort().join(" ");
+const numbers = (v: string) => v.match(/\d+(?:[.,]\d+)?/g)?.map((n) => n.replace(",", ".")).join(" ") ?? "";
+
+function oneLetterApart(a: string, b: string): boolean {
+  if (Math.min(a.length, b.length) < 6 || /\d/.test(a + b) || Math.abs(a.length - b.length) > 1) return false;
+  if (a.length > b.length) [a, b] = [b, a];
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.slice(i) === b.slice(i + 1);
+  return a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
+
+function nearFullName(a: string, b: string) {
+  const left = a.split(" ");
+  const right = b.split(" ");
+  if (left.length < 2 || left.length !== right.length) return false;
+  let changed = 0;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] === right[i]) continue;
+    if (++changed > 1 || !oneLetterApart(left[i], right[i])) return false;
+  }
+  return changed === 1;
+}
+
+export function createProfitMatcher(catalogue: readonly ProfitEntry[]) {
+  const index = catalogue.map((x) => ({ x, key: profitName(x.name), numbers: numbers(x.name), words: wordSetKey(profitName(x.name)) }));
+  return (name: string, allowTypo = true) => {
+    const key = profitName(name);
+    if (key.length < 3) return { auto: null, choices: [] as ProfitEntry[] };
+    const numeric = numbers(name);
+    const exact = index.filter((c) => c.key === key && c.numbers === numeric);
+    if (exact.length) return { auto: exact.length === 1 ? exact[0].x : null, choices: exact.slice(0, 8).map((c) => c.x) };
+
+    const compatible = index.filter((c) => c.numbers === numeric && digits(c.key) === digits(key));
+    const words = wordSetKey(key);
+    const reordered = compatible.filter((c) => c.words === words);
+    if (reordered.length) return { auto: reordered.length === 1 ? reordered[0].x : null, choices: reordered.slice(0, 8).map((c) => c.x) };
+
+    const ranked = compatible
+      .map((c) => ({ ...c, score: similarity(key, c.key), typo: allowTypo && !numeric && nearFullName(key, c.key) }))
+      .filter((c) => c.score >= 0.40 || c.typo)
+      .sort((a, b) => b.score - a.score || a.x.code.localeCompare(b.x.code));
+    const top = ranked[0];
+    // A partial name is never sufficient, and competing full-name variants need review.
+    const auto = top?.typo && ranked.filter((c) => c.typo).length === 1 &&
+      (!ranked[1] || top.score - ranked[1].score >= 0.12) ? top.x : null;
+    return { auto, choices: ranked.slice(0, 5).map((c) => c.x) };
+  };
+}
 
 export function matchProfit(name: string, catalogue: readonly ProfitEntry[]) {
-  const key = profitName(name);
-  if (key.length < 3) return { auto: null, choices: [] as ProfitEntry[] };
-  const exact = catalogue.filter((x) => profitName(x.name) === key);
-  if (exact.length) return { auto: exact.length === 1 ? exact[0] : null, choices: exact.slice(0, 8) };
-  const choices = catalogue
-    .map((x) => ({ x, key: profitName(x.name) }))
-    .filter((x) => digits(key) === digits(x.key))
-    .map(({ x, key: candidate }) => ({ x, score: similarity(key, candidate) }))
-    .filter(({ score }) => score >= 0.40)
-    .sort((a, b) => b.score - a.score || a.x.code.localeCompare(b.x.code))
-    .slice(0, 5).map(({ x }) => x);
-  return { auto: null, choices };
+  return createProfitMatcher(catalogue)(name);
 }

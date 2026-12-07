@@ -97,8 +97,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     const c = (f?: { confidence: number }) => (f ? f.confidence : undefined);
     const editorItems: EditorItem[] = (x?.items ?? []).map((it, i) => {
       const m = matches.find((mm) => mm.line === i + 1);
-      // ІІ-пропозиція з низькою впевненістю не вибирається автоматично — лише підказка
-      const auto = m?.product_id && (m.source !== "ai" || m.confidence >= 0.9) ? m : null;
+      // Only supplier aliases and exact product matches can carry a linked code automatically.
+      const auto = m?.product_id && (m.source === "alias" || m.source === "exact") ? m : null;
       const current = auto?.product_id ? currentProducts.get(auto.product_id) : undefined;
       const candidates = (m?.candidates ?? []).flatMap((c) => {
         const p = currentProducts.get(c.id);
@@ -274,7 +274,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {reviewable ? (
                 <>
                   <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
-                  <InvoiceEditor invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
+                  <InvoiceEditor key={`${status}:${inv.version}`} invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
                     canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} requirePhotoReview={Boolean(files?.length)} />
                 </>
               ) : null}

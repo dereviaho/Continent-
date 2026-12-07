@@ -17,7 +17,22 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
   const edrpou = normalizeEdrpou(edrpouRaw);
   if (edrpouRaw && !edrpou) throw new ApiError(422, "edrpou_invalid");
 
-  const items = body.items.map((it) => ({ ...it, unit: normalizeUnit(it.unit) }));
+  const supabase = await createClient();
+  // A previously confirmed code is already tied to an operational product.
+  // Reuse it when no product was explicitly selected; the RPC still validates the code and org.
+  const requestedCodes = [...new Set(body.items.flatMap((it) => !it.product_id && it.profit_code ? [it.profit_code] : []))];
+  const linkedProducts = new Map<string, string>();
+  for (let i = 0; i < requestedCodes.length; i += 50) {
+    const { data, error } = await supabase.from("products").select("id,profit_code")
+      .eq("organization_id", session.organizationId).eq("is_archived", false)
+      .in("profit_code", requestedCodes.slice(i, i + 50));
+    if (error) dbError(error);
+    for (const row of data ?? []) if (row.profit_code) linkedProducts.set(row.profit_code, row.id);
+  }
+  const items = body.items.map((it) => {
+    const linked = !it.product_id && it.profit_code ? linkedProducts.get(it.profit_code) : undefined;
+    return { ...it, unit: normalizeUnit(it.unit), ...(linked ? { product_id: linked, new_product: null } : {}) };
+  });
   const admin = createAdminClient();
   const { data: tol } = await admin.from("settings").select("value").eq("organization_id", session.organizationId).eq("key", "math_tolerance").maybeSingle();
   const mathIssues = checkInvoiceMath({
@@ -28,7 +43,6 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
     prices_include_vat: body.prices_include_vat,
   }, Number(tol?.value ?? 0.05) || 0.05);
 
-  const supabase = await createClient();
   const { data, error } = await supabase.rpc("confirm_invoice", {
     p_invoice_id: id,
     p_expected_version: body.version,

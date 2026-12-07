@@ -187,6 +187,7 @@ export const messages = {
   "err.recipient_edrpou_invalid": ["Код отримувача має містити 8 або 10 цифр.", "Код получателя должен содержать 8 или 10 цифр.", "The recipient tax ID must contain 8 or 10 digits."],
   "inv.photoReviewChecked": ["Я звірив дані з фото накладної", "Я сверил данные с фото накладной", "I checked the details against the invoice photo"],
   "inv.photoReviewRequired": ["Спочатку звірте дані з фото накладної.", "Сначала сверь данные с фото накладной.", "Check the details against the invoice photo first."],
+  "inv.profitAuto": ["Підібрано автоматично. Звірте товар перед підтвердженням.", "Подобрано автоматически. Сверьте товар перед подтверждением.", "Matched automatically. Check the item before confirming."],
   "inv.profitChoice": ["Код зі списку Profit", "Код из справочника Profit", "Code from the Profit catalogue"],
   "inv.profitSkip": ["Не призначати код", "Не присваивать код", "Do not assign a code"],
   "err.profit_code_unknown": ["Коду немає в довіднику Profit", "Кода нет в справочнике Profit", "The code is not in the Profit catalogue"],
