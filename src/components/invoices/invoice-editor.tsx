@@ -13,7 +13,7 @@ import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { normalizeUnit } from "@/lib/normalize";
 import { isValidUkrainianIban } from "@/lib/validation/invoice";
-import { matchProfit, profitName, type ProfitEntry } from "@/lib/profit-match";
+import { createProfitMatcher, profitName, type ProfitEntry } from "@/lib/profit-match";
 import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
 
 export const LOW_CONF = 0.8;
@@ -88,11 +88,13 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     () => checkInvoiceMath({ items: s.items, subtotal: s.subtotal, vat_amount: s.vat_amount, total_amount: s.total_amount, prices_include_vat: s.prices_include_vat }, tolerance),
     [s, tolerance],
   );
+  const matchProfit = useMemo(() => createProfitMatcher(profitCatalogue), [profitCatalogue]);
   const profitMatches = useMemo(() => s.items.map((item) => {
     if (mode !== "confirm" || item.product.profit_code) return { auto: null, choices: [] };
-    const found = matchProfit(item.product.product_label || item.name_raw, profitCatalogue);
-    return (item.conf.name ?? 1) < LOW_CONF ? { ...found, auto: null } : found;
-  }), [s.items, profitCatalogue, mode]);
+    return matchProfit(item.name_raw, (item.conf.name ?? 1) >= LOW_CONF);
+  }), [s.items, matchProfit, mode]);
+  const profitCodes = s.items.map((it, i) => it.product.profit_code ||
+    (it.chosenProfitCode === undefined ? profitMatches[i]?.auto?.code ?? null : it.chosenProfitCode));
   const profitResults = useMemo(() => {
     const q = profitName(profitQuery);
     if (q.length < 2) return [];
@@ -152,7 +154,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           items: s.items.map((it, i) => ({
             name_raw: it.name_raw,
             product_id: it.product.product_id,
-            profit_code: it.chosenProfitCode === undefined ? profitMatches[i]?.auto?.code ?? null : it.chosenProfitCode,
+            profit_code: it.product.profit_code ? null : profitCodes[i],
             new_product: it.product.product_id ? null : { name: it.name_raw, category_id: it.newCategoryId || null, unit: it.unit },
             quantity: it.quantity,
             unit: it.unit,
@@ -281,7 +283,12 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
             <li key={it.key} className={cn("grid grid-cols-12 gap-2 px-4 py-3", lineIssues.has(i + 1) && "bg-up-soft/50")}>
               <div className="col-span-12 sm:col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{i + 1}. {t("inv.itemName")}</span>
-                <Input value={it.name_raw} doubt={doubt(it.conf.name, it.name_raw)} onChange={(e) => setItem(i, { name_raw: e.target.value, chosenProfitCode: undefined })} className="h-9" />
+                <Input value={it.name_raw} doubt={doubt(it.conf.name, it.name_raw)} onChange={(e) => setItem(i, {
+                  name_raw: e.target.value,
+                  chosenProfitCode: undefined,
+                  ...(mode === "confirm" && profitName(e.target.value) !== profitName(it.name_raw)
+                    ? { product: { product_id: null, product_label: null, product_unit: null } } : {}),
+                })} className="h-9" />
               </div>
               <div className="col-span-12 sm:col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.linkProduct")}</span>
@@ -292,12 +299,19 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   </Select>
                 ) : null}
               </div>
-              {mode === "confirm" && !it.product.profit_code && profitCatalogue.length > 0 ? (
+              {mode === "confirm" && it.product.profit_code ? (
                 <div className="col-span-12">
-                  <Field label={t("inv.profitChoice")}>
+                  <Field label={t("prod.profitCode")}>
+                    <Input aria-label={t("prod.profitCode")} value={profitCodes[i] ?? ""} readOnly />
+                  </Field>
+                </div>
+              ) : null}
+              {mode === "confirm" && !it.product.profit_code ? (
+                <div className="col-span-12">
+                  <Field label={t("prod.profitCode")}>
                     <Select
-                      value={it.chosenProfitCode === undefined ? profitMatches[i].auto?.code ?? "" : it.chosenProfitCode ?? ""}
-                      aria-label={t("inv.profitChoice")}
+                      value={profitCodes[i] ?? ""}
+                      aria-label={t("prod.profitCode")}
                       onChange={(e) => setItem(i, { chosenProfitCode: e.target.value || null })}
                     >
                       <option value="">{t("inv.profitSkip")}</option>
@@ -307,6 +321,9 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                       {profitMatches[i].choices.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
                     </Select>
                   </Field>
+                  {it.chosenProfitCode === undefined && profitMatches[i].auto ? (
+                    <p className="mt-1 text-xs text-muted">{t("inv.profitAuto")}</p>
+                  ) : null}
                   <button type="button" className="mt-1 text-xs underline" onClick={() => {
                     setProfitSearchFor(profitSearchFor === it.key ? null : it.key);
                     setProfitQuery("");
