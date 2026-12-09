@@ -1,4 +1,5 @@
 import { apiRoute, ApiError, dbError } from "@/lib/api";
+import { invoiceLineProfitCode } from "@/lib/invoice-profit-code";
 import { getT } from "@/lib/i18n/server";
 import { aggregateProfitReceipts, confirmedReceiptMonth, normalizeProfitReceipt } from "@/lib/profit-export";
 import { createClient } from "@/lib/supabase/server";
@@ -16,6 +17,8 @@ interface RawLine {
   package_size: number | string | null;
   package_unit: string | null;
   product_id: string | null;
+  profit_code: string | null;
+  profit_code_set: boolean;
   products: { name: string; profit_code: string | null } | null;
   invoices: {
     invoice_number: string | null;
@@ -51,7 +54,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
   const rows: RawLine[] = [];
   for (let offset = 0; offset <= LIMIT; offset += PAGE) {
     const result = await supabase.from("invoice_items").select(
-      "id,invoice_id,line_no,name_raw,product_id,unit,quantity,package_size,package_unit,products(name,profit_code),invoices!inner(invoice_number,invoice_date,supplier_name_raw,supplier_legal_type,recipient_name,recipient_legal_type,suppliers(name))",
+      "id,invoice_id,line_no,name_raw,product_id,unit,quantity,package_size,package_unit,profit_code,profit_code_set,products(name,profit_code),invoices!inner(invoice_number,invoice_date,supplier_name_raw,supplier_legal_type,recipient_name,recipient_legal_type,suppliers(name))",
     ).eq("organization_id", session.organizationId)
       .eq("invoices.organization_id", session.organizationId).eq("invoices.restaurant_id", restaurant.id)
       .eq("invoices.status", "confirmed").gte("invoices.invoice_date", period.from).lt("invoices.invoice_date", period.until)
@@ -88,7 +91,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
 
   const legalLabel = (v: string | null) => v === "fop" ? t("inv.legalFop") : v === "tov" ? t("inv.legalTov") : "";
   const lines = rows.map((line) => ({
-    code: line.products?.profit_code || null, productId: line.product_id,
+    code: invoiceLineProfitCode(line), productId: line.product_id,
     name: line.products?.name ?? line.name_raw, nameRaw: line.name_raw,
     unit: line.unit, quantity: line.quantity, packageSize: line.package_size, packageUnit: line.package_unit,
     date: line.invoices.invoice_date, invoice: line.invoices.invoice_number,

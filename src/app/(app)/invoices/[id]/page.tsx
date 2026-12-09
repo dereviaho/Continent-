@@ -10,6 +10,9 @@ import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Money, PaymentBadge, PriceDelta, StatusBadge } from "@/components/common";
 import { InvoiceEditor, type EditorInitial, type EditorItem } from "@/components/invoices/invoice-editor";
 import { ConfirmedEditToggle, DeleteInvoiceButton, RecognitionPoller, RetryButton } from "@/components/invoices/invoice-client";
+import { ConfirmedProfitCode } from "@/components/invoices/confirmed-profit-code";
+import { invoiceLineProfitCode } from "@/lib/invoice-profit-code";
+import { readInvoiceProfitAliases } from "@/lib/invoice-profit-aliases.server";
 import { PaymentsPanel } from "@/components/invoices/payments-panel";
 import type { Extraction } from "@/lib/ai/schema";
 import type { LineSuggestion } from "@/lib/ai/matching";
@@ -21,7 +24,7 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
 
 interface ItemRow {
-  id: string; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
+  id: string; profit_code: string | null; profit_code_set: boolean; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
   line_total: string; vat_rate: string | null; package_size: string | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
 }
 
@@ -43,7 +46,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const orgWide = can(session.role, "viewFinance");
   const [{ data: files }, { data: items }, { data: alerts }, { data: categories }, { data: suppliers }, { data: settings }, payments, { data: revisions }] = await Promise.all([
     supabase.from("invoice_files").select("id, original_name, mime_type, size_bytes, page_no").eq("invoice_id", id).order("page_no"),
-    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, package_unit, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
+    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, package_unit, profit_code, profit_code_set, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
     supabase.from("price_alerts").select("id, invoice_item_id, previous_price, new_price, diff, diff_pct, direction, previous_date, previous_invoice_id, unit, products(name)").eq("invoice_id", id),
     supabase.from("product_categories").select("id, code, name").eq("is_archived", false).order("sort_order"),
     supabase.from("suppliers").select("id, name, edrpou").eq("is_archived", false).order("name").limit(2000),
@@ -64,7 +67,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const reviewable = ["pending_review", "needs_fix", "recognition_error", "uploaded"].includes(status) && status !== "recognizing";
 
   const profitCatalogue: ProfitEntry[] = [];
-  if (reviewable) {
+  if (reviewable || status === "confirmed") {
     // Fetch the complete reference catalogue in bounded chunks.
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await supabase.from("profit_catalogue").select("code,name")
@@ -74,6 +77,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       if (data.length < 500) break;
     }
   }
+
+  // Load choices only for a known supplier and this authorized restaurant.
+  const profitAliasSupplierId = reviewable ? (rec?.supplier_id ?? inv.supplier_id ?? null) : null;
+  const profitAliases = profitAliasSupplierId
+    ? (await readInvoiceProfitAliases(supabase, session.organizationId, inv.restaurant_id, profitAliasSupplierId)).rows : [];
 
   // Resolve current catalogue codes, not OCR-generated codes or stale snapshots.
   const candidateIds = [...new Set((reviewable ? (rec?.matches ?? []) : []).flatMap((m) => [
@@ -114,7 +122,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total), package_size: c(it.package_size), package_unit: c(it.package_unit) },
       };
     });
-    const known = rec?.supplier_id ? sups.find((s) => s.id === rec.supplier_id) : null;
+    const known = profitAliasSupplierId ? sups.find((s) => s.id === profitAliasSupplierId) : null;
     return {
       supplier: { id: known?.id ?? null, name: known?.name ?? v(x?.supplier_name), edrpou: v(x?.supplier_edrpou) || known?.edrpou || "" },
       supplier_legal_type: legalType(x?.supplier_legal_type?.value),
@@ -145,7 +153,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       key: it.id, name_raw: it.name_raw, quantity: String(Number(it.quantity)), unit: it.unit, unit_price: String(Number(it.unit_price)),
       line_total: it.line_total, package_size: it.package_size ?? "", package_unit: it.package_unit ?? "", vat_rate: it.vat_rate ?? "",
       product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null, profit_code: it.products?.profit_code ?? null },
-      suggestion: null, newCategoryId: otherCat, conf: {},
+      savedLineProfitCode: it.profit_code_set ? it.profit_code : undefined, suggestion: null, newCategoryId: otherCat, conf: {},
     })),
     conf: {},
   });
@@ -225,7 +233,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                             <Td className="text-muted">{it.line_no}</Td>
                             <Td>
                               {it.product_id ? <Link href={orgWide ? `/products/${it.product_id}` : "#"} className="font-medium hover:underline">{it.products?.name}</Link> : it.name_raw}
-                              {it.products?.profit_code ? <div className="break-all text-xs text-muted">{t("prod.profitCode")}: {it.products.profit_code}</div> : null}
+                              {can(session.role, "confirmInvoices") ? <ConfirmedProfitCode key={`${it.id}:${inv.version}`}
+                                invoiceId={id} itemId={it.id} version={inv.version} name={it.name_raw} code={invoiceLineProfitCode(it)}
+                                catalogue={profitCatalogue} /> : null}
                               {it.products?.name && it.products.name !== it.name_raw ? <div className="text-xs text-muted">{it.name_raw}</div> : null}
                             </Td>
                             <Td className="text-right">{formatNumber(it.quantity, locale)} {it.unit}</Td>
@@ -275,7 +285,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <>
                   <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
                   <InvoiceEditor key={`${status}:${inv.version}`} invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
-                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} requirePhotoReview={Boolean(files?.length)} />
+                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} profitAliases={profitAliases} profitAliasSupplierId={profitAliasSupplierId} requirePhotoReview={Boolean(files?.length)} />
                 </>
               ) : null}
             </div>
