@@ -11,6 +11,7 @@ import { EmptyState, ExportLink, Money, PageHeader, Pagination, PaymentBadge, Pe
 import { Input, Select } from "@/components/ui/input";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
+import { kyivDay } from "@/lib/invoice-export-date";
 import { previousKyivMonth } from "@/lib/profit-export";
 
 const PAGE = 30;
@@ -65,6 +66,26 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               <Input className="mt-1" name="month" type="month" defaultValue={previousKyivMonth()} required />
             </label>
             <button type="submit" className={buttonVariants()}>{t("profit.reportDownload")}</button>
+          </form>
+        </details>
+      ) : null}
+      {can(session.role, "exportData") && restaurants?.length ? (
+        <details className="mb-4 rounded-xl border border-line bg-white px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium">{t("inv.xlsxTitleDay")}</summary>
+          <p className="mt-2 text-xs text-muted">{t("inv.xlsxDayHint")}</p>
+          <form className="mt-3 flex flex-wrap items-end gap-2" action="/api/export/invoice-workbook" method="get">
+            <label className="min-w-40 flex-1 text-xs text-muted">
+              {t("inv.restaurant")}
+              <Select className="mt-1" name="restaurant" defaultValue={f.restaurant ?? (restaurants.length === 1 ? restaurants[0].id : "")} required>
+                <option value="">—</option>
+                {restaurants.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </Select>
+            </label>
+            <label className="min-w-36 text-xs text-muted">
+              {t("inv.date")}
+              <Input className="mt-1" name="day" type="date" defaultValue={kyivDay()} required />
+            </label>
+            <button type="submit" className={buttonVariants()}>{t("inv.xlsxDownload")}</button>
           </form>
         </details>
       ) : null}

@@ -5,6 +5,7 @@ export interface SheetColumn {
   header: string;
   key: string;
   width?: number;
+  numFmt?: string;
   type?: "money" | "number" | "date" | "text" | "percent";
 }
 
@@ -53,6 +54,7 @@ export async function buildWorkbook(title: string, sheets: SheetDef[], meta: str
       if (c.type === "date") col.numFmt = "dd.mm.yyyy";
       if (c.type === "percent") col.numFmt = '0.00"%"';
       if (c.type === "number") col.numFmt = "#,##0.###";
+      if (c.numFmt) col.numFmt = c.numFmt;
     });
     if (def.totals?.length && def.rows.length) {
       const lastDataRow = firstDataRow + def.rows.length - 1;
