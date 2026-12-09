@@ -31,6 +31,7 @@ beforeEach(() => {
       lt: (key: string, value: string) => { m.eq(key, value); return q; },
       order: vi.fn(() => q),
       range: vi.fn(async () => ({ data: [sample("000001", "1", "0.1"), sample("000001", "2", "0.2"), sample(null, "3", "5"),
+        { ...sample("000001", "6", "7"), profit_code:"000009", profit_code_set:true },
         { ...sample("000001", "4", "2"), unit: "бут", package_size: "750", package_unit: "мл" },
         { ...sample("000001", "5", "3"), unit: "бут" }] })),
       maybeSingle: vi.fn(async () => ({ data: { id: m.restaurant, name: "Chosen restaurant" } })),
@@ -62,6 +63,10 @@ describe("monthly Profit export endpoint", () => {
     expect(workbook.worksheets).toHaveLength(4);
     expect(totals.getCell("A7").value).toBe("000001");
     expect(totals.getCell("C7").value).toBe(1.8);
+    const totalsColumns = totals.getColumn(1).values;
+    const detailColumns = details.getColumn(4).values;
+    expect(totalsColumns).toContain("000009");
+    expect(detailColumns).toContain("000009");
     expect(details.getCell("C7").value).toBe("Supplier");
     expect(missing.getCell("B7").value).toBe("3");
     expect(missing.getCell("N7").value).toBe("Milk");

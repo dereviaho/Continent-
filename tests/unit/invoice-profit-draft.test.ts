@@ -45,3 +45,30 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
   expect(markup).toContain("inv.photoReviewChecked");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*?inv.confirm<\/button>/);
 });
+
+it("prefills a learned code only for the same supplier, item and pack", () => {
+  const catalogue = [
+    { code: "0100", name: "Оливки чорні" },
+    { code: "0200", name: "Оливки зелені" },
+  ];
+  const render = (supplierId: string, packageSize: string) => {
+    const items = [{ ...line("r0", "Оливки", 0.73), unit: "пл", package_unit: "мл", package_size: packageSize }];
+    const initial: EditorInitial = {
+      supplier: { id: supplierId, name: "Test", edrpou: "" }, supplier_legal_type: "", supplier_iban: "",
+      recipient_legal_type: "", recipient_name: "", recipient_edrpou: "", invoice_number: "Test",
+      invoice_date: "2026-12-07", subtotal: "100", vat_amount: "0", vat_rate: "0", total_amount: "100",
+      prices_include_vat: true, due_date: "", review_comment: "", conf: {}, items,
+    };
+    return renderToStaticMarkup(createElement(InvoiceEditor, {
+      invoiceId:"test", version:1, initial, mode:"confirm", categories:[], suppliers:[],
+      canMarkFix:false, tolerance:0.05, requirePhotoReview:true, profitCatalogue:catalogue,
+      profitAliasSupplierId:"supplier-1", profitAliases:[
+        { normalized_name:"оливки", unit:"пл", pack_key:"0.75:л", profit_code:"0200" },
+      ],
+    }));
+  };
+  expect(render("supplier-1","750")).toContain('value="0200" selected=""');
+  expect(render("supplier-1","750")).toContain("inv.profitRemembered");
+  expect(render("supplier-2","750")).not.toContain('value="0200" selected=""');
+  expect(render("supplier-1","500")).not.toContain('value="0200" selected=""');
+});

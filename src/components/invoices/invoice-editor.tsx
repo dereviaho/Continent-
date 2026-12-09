@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, Plus, Trash2, Wrench } from "lucide-react";
@@ -13,7 +13,8 @@ import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { normalizeUnit } from "@/lib/normalize";
 import { isValidUkrainianIban } from "@/lib/validation/invoice";
-import { createProfitMatcher, profitName, type ProfitEntry } from "@/lib/profit-match";
+import { createProfitMatcher, profitName, searchProfit, type ProfitEntry } from "@/lib/profit-match";
+import { profitAliasKey, type InvoiceProfitAlias } from "@/lib/invoice-profit-code";
 import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
 
 export const LOW_CONF = 0.8;
@@ -31,6 +32,7 @@ export interface EditorItem {
   product: PickerValue;
   suggestion?: Suggestion | null;
   chosenProfitCode?: string | null;
+  savedLineProfitCode?: string | null;
   newCategoryId: string;
   conf: Partial<Record<"name" | "quantity" | "unit" | "unit_price" | "line_total" | "package_size" | "package_unit", number>>;
 }
@@ -58,7 +60,7 @@ export interface EditorInitial {
 const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "бан", "пач"];
 const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
-export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], requirePhotoReview = false }: {
+export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false }: {
   invoiceId: string;
   version: number;
   initial: EditorInitial;
@@ -69,14 +71,25 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   tolerance: number;
   onCancel?: () => void;
   profitCatalogue?: readonly ProfitEntry[];
+  profitAliases?: readonly InvoiceProfitAlias[];
+  profitAliasSupplierId?: string | null;
   requirePhotoReview?: boolean;
 }) {
   const { t } = useT();
   const toast = useToast();
   const router = useRouter();
   const [s, setS] = useState(initial);
-  const [reviewedForm, setReviewedForm] = useState<EditorInitial | null>(null);
-  const needsReview = requirePhotoReview && reviewedForm !== s;
+  const [fetchedAliases, setFetchedAliases] = useState<{ supplierId: string; aliases: InvoiceProfitAlias[] } | null>(null);
+  useEffect(() => {
+    const supplierId = s.supplier.id;
+    if (mode !== "confirm" || !supplierId || supplierId === profitAliasSupplierId) return;
+    let active = true;
+    api<{ aliases: InvoiceProfitAlias[] }>(`/api/invoices/${invoiceId}/profit-code?supplier=${encodeURIComponent(supplierId)}`)
+      .then(({ aliases }) => { if (active) setFetchedAliases({ supplierId, aliases }); })
+      .catch(() => { if (active) setFetchedAliases({ supplierId, aliases: [] }); });
+    return () => { active = false; };
+  }, [invoiceId, mode, profitAliasSupplierId, s.supplier.id]);
+  const [reviewedForm, setReviewedForm] = useState<{ form: EditorInitial; codes: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [profitSearchFor, setProfitSearchFor] = useState<string | null>(null);
   const [profitQuery, setProfitQuery] = useState("");
@@ -89,20 +102,27 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     [s, tolerance],
   );
   const matchProfit = useMemo(() => createProfitMatcher(profitCatalogue), [profitCatalogue]);
+  const catalogueEntries = useMemo(() => new Map(profitCatalogue.map((x) => [x.code, x])), [profitCatalogue]);
+  const aliasMap = useMemo(() => {
+    const activeAliases = s.supplier.id && s.supplier.id === profitAliasSupplierId ? profitAliases
+      : fetchedAliases?.supplierId === s.supplier.id ? fetchedAliases.aliases : [];
+    return new Map(activeAliases.map((a) => [JSON.stringify([a.normalized_name, a.unit, a.pack_key]), a.profit_code]));
+  }, [s.supplier.id, profitAliasSupplierId, profitAliases, fetchedAliases]);
   const profitMatches = useMemo(() => s.items.map((item) => {
-    if (mode !== "confirm" || item.product.profit_code) return { auto: null, choices: [] };
-    return matchProfit(item.name_raw, (item.conf.name ?? 1) >= LOW_CONF);
-  }), [s.items, matchProfit, mode]);
-  const profitCodes = s.items.map((it, i) => it.product.profit_code ||
-    (it.chosenProfitCode === undefined ? profitMatches[i]?.auto?.code ?? null : it.chosenProfitCode));
-  const profitResults = useMemo(() => {
-    const q = profitName(profitQuery);
-    if (q.length < 2) return [];
-    return profitCatalogue.filter((x) =>
-      x.code.toLowerCase().includes(q) || profitName(x.name).includes(q)
-    ).slice(0, 10);
-  }, [profitCatalogue, profitQuery]);
-  const selectedProfitNames = useMemo(() => new Map(profitCatalogue.map((x) => [x.code, x.name])), [profitCatalogue]);
+    if (mode !== "confirm") return { auto: null, choices: [], remembered: false };
+    const key = profitAliasKey(item.name_raw, item.unit, item.package_size, item.package_unit);
+    const known = key ? catalogueEntries.get(aliasMap.get(key) ?? "") : undefined;
+    const linked = item.product.profit_code ? catalogueEntries.get(item.product.profit_code) : undefined;
+    const found = matchProfit(item.name_raw, (item.conf.name ?? 1) >= LOW_CONF);
+    const auto = known ?? found.auto ?? linked;
+    const choices = auto ? [auto, ...found.choices.filter((x) => x.code !== auto.code)] : found.choices;
+    return { auto, choices, remembered: !!known };
+  }), [s.items, matchProfit, mode, aliasMap, catalogueEntries]);
+  const profitCodes = s.items.map((it, i) => mode === "edit" ? it.savedLineProfitCode ?? null
+    : it.chosenProfitCode === undefined ? profitMatches[i]?.auto?.code ?? null : it.chosenProfitCode);
+  const reviewedCodes = JSON.stringify(profitCodes);
+  const needsReview = requirePhotoReview && (reviewedForm?.form !== s || reviewedForm.codes !== reviewedCodes);
+  const profitResults = useMemo(() => searchProfit(profitQuery, profitCatalogue), [profitCatalogue, profitQuery]);
   const packaging = new Set(["пл", "шт", "уп", "ящ", "бан", "пач"]);
   const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch").map((i) => (i as { line: number }).line));
 
@@ -154,7 +174,8 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           items: s.items.map((it, i) => ({
             name_raw: it.name_raw,
             product_id: it.product.product_id,
-            profit_code: it.product.profit_code ? null : profitCodes[i],
+            ...(mode === "edit" && it.savedLineProfitCode === undefined ? {} : { line_profit_code: profitCodes[i] }),
+            remember_profit_code: mode === "confirm" && typeof it.chosenProfitCode === "string",
             new_product: it.product.product_id ? null : { name: it.name_raw, category_id: it.newCategoryId || null, unit: it.unit },
             quantity: it.quantity,
             unit: it.unit,
@@ -299,14 +320,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   </Select>
                 ) : null}
               </div>
-              {mode === "confirm" && it.product.profit_code ? (
-                <div className="col-span-12">
-                  <Field label={t("prod.profitCode")}>
-                    <Input aria-label={t("prod.profitCode")} value={profitCodes[i] ?? ""} readOnly />
-                  </Field>
-                </div>
-              ) : null}
-              {mode === "confirm" && !it.product.profit_code ? (
+              {mode === "confirm" ? (
                 <div className="col-span-12">
                   <Field label={t("prod.profitCode")}>
                     <Select
@@ -316,13 +330,13 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                     >
                       <option value="">{t("inv.profitSkip")}</option>
                       {it.chosenProfitCode && !profitMatches[i].choices.some((c) => c.code === it.chosenProfitCode) ? (
-                        <option value={it.chosenProfitCode}>{it.chosenProfitCode} · {selectedProfitNames.get(it.chosenProfitCode)}</option>
+                        <option value={it.chosenProfitCode}>{it.chosenProfitCode} · {catalogueEntries.get(it.chosenProfitCode)?.name}</option>
                       ) : null}
                       {profitMatches[i].choices.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
                     </Select>
                   </Field>
                   {it.chosenProfitCode === undefined && profitMatches[i].auto ? (
-                    <p className="mt-1 text-xs text-muted">{t("inv.profitAuto")}</p>
+                    <p className="mt-1 text-xs text-muted">{t(profitMatches[i].remembered ? "inv.profitRemembered" : "inv.profitAuto")}</p>
                   ) : null}
                   <button type="button" className="mt-1 text-xs underline" onClick={() => {
                     setProfitSearchFor(profitSearchFor === it.key ? null : it.key);
@@ -420,7 +434,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
       <div className="sticky bottom-20 z-10 flex flex-col gap-2 rounded-2xl border border-line bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:justify-end lg:bottom-4">
         {requirePhotoReview ? (
           <label className="flex items-center gap-2 text-sm sm:mr-auto">
-            <input type="checkbox" checked={!needsReview} onChange={(e) => setReviewedForm(e.target.checked ? s : null)} />
+            <input type="checkbox" checked={!needsReview} onChange={(e) => setReviewedForm(e.target.checked ? { form: s, codes: reviewedCodes } : null)} />
             <span>{t("inv.photoReviewChecked")}</span>
           </label>
         ) : null}

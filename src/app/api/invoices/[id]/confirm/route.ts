@@ -31,7 +31,7 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
   }
   const items = body.items.map((it) => {
     const linked = !it.product_id && it.profit_code ? linkedProducts.get(it.profit_code) : undefined;
-    return { ...it, unit: normalizeUnit(it.unit), ...(linked ? { product_id: linked, new_product: null } : {}) };
+    return { ...it, unit: normalizeUnit(it.unit), package_unit: it.package_unit ? normalizeUnit(it.package_unit) : null, ...(linked ? { product_id: linked, new_product: null } : {}) };
   });
   const admin = createAdminClient();
   const { data: tol } = await admin.from("settings").select("value").eq("organization_id", session.organizationId).eq("key", "math_tolerance").maybeSingle();
