@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowLeft, FileText, Loader2, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, FileText, Loader2, Sparkles } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Money, PaymentBadge, PriceDelta, StatusBadge } from "@/components/common";
 import { InvoiceEditor, type EditorInitial, type EditorItem } from "@/components/invoices/invoice-editor";
@@ -179,7 +180,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             {inv.total_amount ? <><span>·</span><Money value={inv.total_amount} locale={locale} className="font-medium text-graphite" /></> : null}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {can(session.role, "exportData") ? (
+            <a href={`/api/export/invoice-workbook?invoice=${id}`} className={buttonVariants({ variant:"outline" })} download>
+              <Download /> {t("inv.xlsxDownload")}
+            </a>
+          ) : null}
           {canDelete ? <DeleteInvoiceButton invoiceId={id} /> : null}
         </div>
       </div>
