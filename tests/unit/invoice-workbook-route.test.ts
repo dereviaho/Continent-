@@ -24,7 +24,8 @@ beforeEach(() => {
   mocks.role = "accountant"; mocks.status = "confirmed"; mocks.visible = true;
   mocks.from.mockImplementation((table: string) => {
     const invoice = { id: mocks.invoice, invoice_number: "0004", invoice_date: "2026-12-09", status: mocks.status,
-      total_amount: 155, prices_include_vat: true, currency: "UAH",
+      subtotal: 129.17, vat_amount: 25.83, total_amount: 155, prices_include_vat: true, currency: "UAH",
+      supplier_legal_type: "tov", supplier_iban: "UA123456789012345678901234567", recipient_name: "Test recipient",
       suppliers: { name: "Supplier" }, restaurants: { name: "Test restaurant" },
       recognition: { extraction: { items: [{ name: { value: "OCR item" }, quantity: { value: "1" }, unit: { value: "кг" } }] } },
     };
@@ -69,15 +70,49 @@ describe("invoice workbooks", () => {
     expect(details.getCell("M7").value).toBe(77.5123);
     expect(mocks.in).toHaveBeenCalledWith("invoice_items","invoice_id",[mocks.invoice]);
   });
-  it("labels a downloaded draft and never exports unconfirmed OCR as posted line data", async () => {
+  it("puts a complete single invoice on the first sheet, preserving code, quantities, prices and recorded totals", async () => {
+    const response = await go("invoice="+mocks.invoice);
+    expect(response.status).toBe(200);
+    const workbook = await file(response);
+    expect(workbook.worksheets).toHaveLength(1);
+    const [sheet] = workbook.worksheets;
+    const findRow = (column: number, value: string) => {
+      let match = -1;
+      sheet.eachRow((row) => { if (row.getCell(column).value === value) match = row.number; });
+      expect(match).toBeGreaterThan(0);
+      return match;
+    };
+    expect(sheet.getCell(findRow(1, "inv.number"), 3).value).toBe("0004");
+    expect(sheet.getCell(findRow(1, "inv.supplier"), 3).value).toBe("Supplier");
+    expect(sheet.getCell(findRow(1, "inv.recipientName"), 3).value).toBe("Test recipient");
+    expect(sheet.getCell(findRow(1, "inv.supplierIban"), 3).value).toBe("UA123456789012345678901234567");
+    const line = findRow(2, "Olives");
+    expect(sheet.getCell(line, 3).value).toBe("000007");
+    expect(sheet.getCell(line, 4).value).toBe(2);
+    expect(sheet.getCell(line, 5).value).toBe("шт");
+    expect(sheet.getCell(line, 8).value).toBe(77.5123);
+    expect(sheet.getCell(line, 9).value).toBe(155);
+    expect(sheet.getCell(findRow(7, "inv.vat"), 10).value).toBe(25.83);
+    const total = sheet.getCell(findRow(7, "inv.grandTotal"), 10);
+    expect(total.value).toBe(155);
+    expect(total.numFmt).toBe("#,##0.00");
+    expect(sheet.pageSetup.fitToWidth).toBe(1);
+  });
+  it("labels a downloaded draft and does not invent unconfirmed Profit codes", async () => {
     mocks.status = "needs_fix";
     const response = await go("invoice="+mocks.invoice);
     expect(response.status).toBe(200);
-    const [invoices, details] = (await file(response)).worksheets;
-    expect(invoices.getCell("A4").value).toBe("inv.xlsxDraft");
-    expect(invoices.getCell("E7").value).toBe("status.needs_fix");
-    expect(details.getCell("G7").value).toBe("OCR item");
-    expect(details.getCell("H7").value).toBeNull();
+    const [sheet] = (await file(response)).worksheets;
+    expect(sheet.getCell("A3").value).toBe("inv.xlsxDraft");
+    let itemRow = 0;
+    let hasStatus = false;
+    sheet.eachRow((row) => {
+      if (row.getCell(2).value === "OCR item") itemRow = row.number;
+      if (row.getCell(3).value === "status.needs_fix") hasStatus = true;
+    });
+    expect(hasStatus).toBe(true);
+    expect(itemRow).toBeGreaterThan(0);
+    expect(sheet.getCell(itemRow, 3).value).toBeNull();
     expect(mocks.from).not.toHaveBeenCalledWith("invoice_items");
   });
   it("returns not found for an invoice outside the authorized organization", async () => {
