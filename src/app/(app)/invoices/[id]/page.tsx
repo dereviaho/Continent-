@@ -225,7 +225,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </Card>
           ) : status === "confirmed" ? (
             <ConfirmedEditToggle invoiceId={id} version={inv.version} initial={fromConfirmed()} tolerance={tolerance} categories={cats} suppliers={sups}
-              canEdit={can(session.role, "editConfirmedInvoices")}>
+              canEdit={can(session.role, "editConfirmedInvoices")} profitCatalogue={profitCatalogue}>
               <Card>
                 <CardHeader><CardTitle>{t("inv.items")}</CardTitle></CardHeader>
                 <CardContent className="px-0 pb-2">

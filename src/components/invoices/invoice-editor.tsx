@@ -109,7 +109,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     return new Map(activeAliases.map((a) => [JSON.stringify([a.normalized_name, a.unit, a.pack_key]), a.profit_code]));
   }, [s.supplier.id, profitAliasSupplierId, profitAliases, fetchedAliases]);
   const profitMatches = useMemo(() => s.items.map((item) => {
-    if (mode !== "confirm") return { auto: null, choices: [], remembered: false };
+    if (mode === "edit") return { auto: null, choices: matchProfit(item.name_raw, true).choices, remembered: false };
     const key = profitAliasKey(item.name_raw, item.unit, item.package_size, item.package_unit);
     const known = key ? catalogueEntries.get(aliasMap.get(key) ?? "") : undefined;
     const linked = item.product.profit_code ? catalogueEntries.get(item.product.profit_code) : undefined;
@@ -118,8 +118,11 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     const choices = auto ? [auto, ...found.choices.filter((x) => x.code !== auto.code)] : found.choices;
     return { auto, choices, remembered: !!known };
   }), [s.items, matchProfit, mode, aliasMap, catalogueEntries]);
-  const profitCodes = s.items.map((it, i) => mode === "edit" ? it.savedLineProfitCode ?? null
-    : it.chosenProfitCode === undefined ? profitMatches[i]?.auto?.code ?? null : it.chosenProfitCode);
+  const profitCodes = s.items.map((it, i) => {
+    if (it.chosenProfitCode !== undefined) return it.chosenProfitCode;
+    if (mode === "edit") return it.savedLineProfitCode === undefined ? it.product.profit_code ?? null : it.savedLineProfitCode;
+    return profitMatches[i]?.auto?.code ?? null;
+  });
   const reviewedCodes = JSON.stringify(profitCodes);
   const needsReview = requirePhotoReview && (reviewedForm?.form !== s || reviewedForm.codes !== reviewedCodes);
   const profitResults = useMemo(() => searchProfit(profitQuery, profitCatalogue), [profitCatalogue, profitQuery]);
@@ -174,8 +177,8 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           items: s.items.map((it, i) => ({
             name_raw: it.name_raw,
             product_id: it.product.product_id,
-            ...(mode === "edit" && it.savedLineProfitCode === undefined ? {} : { line_profit_code: profitCodes[i] }),
-            remember_profit_code: mode === "confirm" && typeof it.chosenProfitCode === "string",
+            ...(mode === "edit" && it.savedLineProfitCode === undefined && it.chosenProfitCode === undefined ? {} : { line_profit_code: profitCodes[i] }),
+            remember_profit_code: typeof it.chosenProfitCode === "string",
             new_product: it.product.product_id ? null : { name: it.name_raw, category_id: it.newCategoryId || null, unit: it.unit },
             quantity: it.quantity,
             unit: it.unit,
@@ -320,42 +323,40 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   </Select>
                 ) : null}
               </div>
-              {mode === "confirm" ? (
-                <div className="col-span-12">
-                  <Field label={t("prod.profitCode")}>
-                    <Select
-                      value={profitCodes[i] ?? ""}
-                      aria-label={t("prod.profitCode")}
-                      onChange={(e) => setItem(i, { chosenProfitCode: e.target.value || null })}
-                    >
-                      <option value="">{t("inv.profitSkip")}</option>
-                      {it.chosenProfitCode && !profitMatches[i].choices.some((c) => c.code === it.chosenProfitCode) ? (
-                        <option value={it.chosenProfitCode}>{it.chosenProfitCode} · {catalogueEntries.get(it.chosenProfitCode)?.name}</option>
-                      ) : null}
-                      {profitMatches[i].choices.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-                    </Select>
-                  </Field>
-                  {it.chosenProfitCode === undefined && profitMatches[i].auto ? (
-                    <p className="mt-1 text-xs text-muted">{t(profitMatches[i].remembered ? "inv.profitRemembered" : "inv.profitAuto")}</p>
-                  ) : null}
-                  <button type="button" className="mt-1 text-xs underline" onClick={() => {
-                    setProfitSearchFor(profitSearchFor === it.key ? null : it.key);
-                    setProfitQuery("");
-                  }}>{t("prod.profitSearch")}</button>
-                  {profitSearchFor === it.key ? (
-                    <div className="mt-2">
-                      <Input className="h-9" type="search" value={profitQuery} onChange={(e) => setProfitQuery(e.target.value)}
-                        aria-label={t("prod.profitSearch")} placeholder={t("prod.profitSearch")} />
-                      {profitResults.map((x) => (
-                        <button key={x.code} type="button" className="block w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-canvas"
-                          onClick={() => { setItem(i, { chosenProfitCode: x.code }); setProfitSearchFor(null); }}>
-                          {x.code} · {x.name}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+              <div className="col-span-12">
+                <Field label={t("prod.profitCode")}>
+                  <Select
+                    value={profitCodes[i] ?? ""}
+                    aria-label={t("prod.profitCode")}
+                    onChange={(e) => setItem(i, { chosenProfitCode: e.target.value || null })}
+                  >
+                    <option value="">{t("inv.profitSkip")}</option>
+                    {profitCodes[i] && !profitMatches[i].choices.some((c) => c.code === profitCodes[i]) ? (
+                      <option value={profitCodes[i]}>{profitCodes[i]}{catalogueEntries.get(profitCodes[i]) ? ` · ${catalogueEntries.get(profitCodes[i])?.name}` : ""}</option>
+                    ) : null}
+                    {profitMatches[i].choices.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+                  </Select>
+                </Field>
+                {it.chosenProfitCode === undefined && profitMatches[i].auto ? (
+                  <p className="mt-1 text-xs text-muted">{t(profitMatches[i].remembered ? "inv.profitRemembered" : "inv.profitAuto")}</p>
+                ) : null}
+                <button type="button" className="mt-1 text-xs underline" onClick={() => {
+                  setProfitSearchFor(profitSearchFor === it.key ? null : it.key);
+                  setProfitQuery("");
+                }}>{t("prod.profitSearch")}</button>
+                {profitSearchFor === it.key ? (
+                  <div className="mt-2">
+                    <Input className="h-9" type="search" value={profitQuery} onChange={(e) => setProfitQuery(e.target.value)}
+                      aria-label={t("prod.profitSearch")} placeholder={t("prod.profitSearch")} />
+                    {profitResults.map((x) => (
+                      <button key={x.code} type="button" className="block w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-canvas"
+                        onClick={() => { setItem(i, { chosenProfitCode: x.code }); setProfitSearchFor(null); }}>
+                        {x.code} · {x.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               <div className="col-span-4 sm:col-span-3">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.qty")}</span>
                 <Input inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)} onChange={(e) => setItem(i, { quantity: e.target.value })} className="h-9" />

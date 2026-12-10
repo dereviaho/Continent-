@@ -72,3 +72,33 @@ it("prefills a learned code only for the same supplier, item and pack", () => {
   expect(render("supplier-2","750")).not.toContain('value="0200" selected=""');
   expect(render("supplier-1","500")).not.toContain('value="0200" selected=""');
 });
+
+it("renders editable Profit codes for confirmed lines without auto-changing recorded data", () => {
+  const initial: EditorInitial = {
+    supplier: { id: null, name: "Test", edrpou: "" }, supplier_legal_type: "", supplier_iban: "",
+    recipient_legal_type: "", recipient_name: "", recipient_edrpou: "", invoice_number: "Test",
+    invoice_date: "2026-12-10", subtotal: "400", vat_amount: "0", vat_rate: "0", total_amount: "400",
+    prices_include_vat: true, due_date: "", review_comment: "", conf: {},
+    items: [
+      line("r0", "Оливки чорні", 1),
+      { ...line("r1", "Оливки чорні", 1), savedLineProfitCode: "00200" },
+      { ...line("r2", "Оливки чорні", 1), product: { ...line("r2", "Оливки чорні", 1).product, profit_code: "00300" } },
+      { ...line("r3", "Оливки чорні", 1), savedLineProfitCode: null,
+        product: { ...line("r3", "Оливки чорні", 1).product, profit_code: "00300" } },
+    ],
+  };
+  const markup = renderToStaticMarkup(createElement(InvoiceEditor, {
+    invoiceId: "test", version: 4, initial, mode: "edit", categories: [], suppliers: [],
+    canMarkFix: false, tolerance: 0.05,
+    profitCatalogue: [{ code: "00100", name: "Оливки чорні" }, { code: "00200", name: "Оливки зелені" }, { code: "00300", name: "Оливки Каламата" }],
+  }));
+  const fields = [...markup.matchAll(/<select[^>]*aria-label="prod.profitCode"[^>]*>(.*?)<\/select>/g)].map((m) => m[1]);
+  expect(fields).toHaveLength(4);
+  expect(fields[0]).toContain('value="" selected=""');
+  expect(fields[0]).toContain('value="00100"');
+  expect(fields[1]).toContain('value="00200" selected=""');
+  expect(fields[2]).toContain('value="00300" selected=""');
+  expect(fields[3]).toContain('value="" selected=""');
+  expect(markup.match(/>prod.profitSearch<\/button>/g)).toHaveLength(4);
+  expect(markup).toContain("inv.saveChanges");
+});

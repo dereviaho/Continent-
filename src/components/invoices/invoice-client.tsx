@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import { useToast } from "@/components/toast";
 import { api, errorText } from "@/lib/client-api";
 import { InvoiceEditor, type EditorInitial } from "./invoice-editor";
+import type { ProfitEntry } from "@/lib/profit-match";
 
 /** Опитування статусу, поки ІІ розпізнає документ. */
 export function RecognitionPoller({ invoiceId }: { invoiceId: string }) {
@@ -81,13 +82,13 @@ export function DeleteInvoiceButton({ invoiceId }: { invoiceId: string }) {
 export function ConfirmedEditToggle(props: {
   invoiceId: string; version: number; initial: EditorInitial; tolerance: number;
   categories: { id: string; code: string | null; name: string }[]; suppliers: { id: string; name: string; edrpou: string | null }[];
-  canEdit: boolean; children: React.ReactNode;
+  canEdit: boolean; profitCatalogue: readonly ProfitEntry[]; children: React.ReactNode;
 }) {
   const { t } = useT();
   const [editing, setEditing] = useState(false);
-  if (editing) {
+  if (editing && props.canEdit) {
     return <InvoiceEditor invoiceId={props.invoiceId} version={props.version} initial={props.initial} mode="edit" categories={props.categories}
-      suppliers={props.suppliers} canMarkFix={false} tolerance={props.tolerance} onCancel={() => setEditing(false)} />;
+      suppliers={props.suppliers} profitCatalogue={props.profitCatalogue} canMarkFix={false} tolerance={props.tolerance} onCancel={() => setEditing(false)} />;
   }
   return (
     <div>
