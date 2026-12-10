@@ -24,7 +24,7 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
     items: [
       line("r0", "Соус солодкий Чилі Сонячна Долина", 0.72),
       line("r1", "Абсент Вінснт", 0.95),
-      line("r2", "Соус солодкий Чилі", 0.96),
+      { ...line("r2", "Соус солодкий Чилі", 0.96), unit: "шт", quantity: "4" },
     ],
   };
   const markup = renderToStaticMarkup(createElement(InvoiceEditor, {
@@ -42,6 +42,13 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
   expect(fields[1]).toContain('value="142206" selected=""');
   expect(fields[2]).toContain('value="" selected=""');
   expect(fields[2]).toContain('value="880058"');
+  const unitGroups = [...markup.matchAll(/role="group" aria-label="inv.quickUnits"[^>]*>(.*?)<\/div>/g)].map((m) => m[1]);
+  expect(unitGroups).toHaveLength(3);
+  expect(unitGroups[0]).toMatch(/aria-pressed="true"[^>]*>кг<\/button>/);
+  expect(unitGroups[0]).toMatch(/aria-pressed="false"[^>]*>шт<\/button>/);
+  expect(unitGroups[2]).toMatch(/aria-pressed="true"[^>]*>шт<\/button>/);
+  expect(markup).toContain("inv.pieceCapacity");
+  expect(markup).toMatch(/aria-label="inv.qty"[^>]*value="4"/);
   expect(markup).toContain("inv.photoReviewChecked");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*?inv.confirm<\/button>/);
 });

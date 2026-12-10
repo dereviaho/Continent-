@@ -58,6 +58,7 @@ export interface EditorInitial {
 }
 
 const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "бан", "пач"];
+const QUICK_UNITS = ["шт", "кг", "л"] as const;
 const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
 export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false }: {
@@ -359,11 +360,11 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
               </div>
               <div className="col-span-4 sm:col-span-3">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.qty")}</span>
-                <Input inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)} onChange={(e) => setItem(i, { quantity: e.target.value })} className="h-9" />
+                <Input aria-label={t("inv.qty")} inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)} onChange={(e) => setItem(i, { quantity: e.target.value })} className="h-9" />
               </div>
               <div className="col-span-3 sm:col-span-2">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.unit")}</span>
-                <Input list="units-list" value={it.unit} doubt={doubt(it.conf.unit, it.unit)} onChange={(e) => setItem(i, { unit: e.target.value })} className="h-9" />
+                <Input aria-label={t("inv.unit")} list="units-list" value={it.unit} doubt={doubt(it.conf.unit, it.unit)} onChange={(e) => setItem(i, { unit: e.target.value })} className="h-9" />
               </div>
               <div className="col-span-5 sm:col-span-3">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.price")}</span>
@@ -373,9 +374,22 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.lineTotal")}</span>
                 <Input inputMode="decimal" value={it.line_total} doubt={doubt(it.conf.line_total, it.line_total)} onChange={(e) => setItem(i, { line_total: e.target.value })} className={cn("h-9 font-medium", lineIssues.has(i + 1) && "border-up")} />
               </div>
+              <div className="col-span-12 flex flex-wrap items-center gap-2" role="group" aria-label={t("inv.quickUnits")}>
+                <span className="text-xs text-muted">{t("inv.quickUnits")}</span>
+                {QUICK_UNITS.map((unit) => {
+                  const selected = !!it.unit.trim() && normalizeUnit(it.unit) === unit;
+                  return (
+                    <Button key={unit} type="button" variant={selected ? "default" : "outline"} size="sm"
+                      className="min-h-10 min-w-12" aria-pressed={selected}
+                      onClick={() => { if (!selected) setItem(i, { unit }); }}>
+                      {unit}
+                    </Button>
+                  );
+                })}
+              </div>
               {packaging.has(normalizeUnit(it.unit)) || it.package_size || it.package_unit ? (
                 <div className="col-span-12 mb-1 grid grid-cols-2 gap-2">
-                  <Field label={t("inv.packageCapacity")}>
+                  <Field label={t(normalizeUnit(it.unit) === "шт" ? "inv.pieceCapacity" : "inv.packageCapacity")}>
                     <Input className="h-9" inputMode="decimal" value={it.package_size}
                       doubt={doubt(it.conf.package_size, it.package_size)} onChange={(e) => setItem(i, { package_size: e.target.value })} />
                   </Field>
