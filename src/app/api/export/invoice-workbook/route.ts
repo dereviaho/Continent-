@@ -3,7 +3,7 @@ import { getT } from "@/lib/i18n/server";
 import { invoiceLineProfitCode } from "@/lib/invoice-profit-code";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { createClient } from "@/lib/supabase/server";
-import { buildWorkbook, type SheetColumn } from "@/lib/xlsx";
+import { buildWorkbook, type SheetColumn, type SheetDef } from "@/lib/xlsx";
 import type { Extraction } from "@/lib/ai/schema";
 
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -16,6 +16,7 @@ interface Invoice {
   id: string; invoice_number: string | null; invoice_date: string | null; status: string; currency: string;
   subtotal: number | null; vat_amount: number | null; total_amount: number | null; prices_include_vat: boolean; vat_rate: number | null;
   supplier_name_raw: string | null; supplier_edrpou_raw: string | null;
+  supplier_iban?: string | null; due_date?: string | null;
   supplier_legal_type: string | null; recipient_name: string | null; recipient_legal_type: string | null; recipient_edrpou: string | null;
   suppliers: { name: string; edrpou: string | null } | null; restaurants: { name: string } | null;
   recognition?: { extraction?: Extraction } | null;
@@ -46,7 +47,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
     let invoices: Invoice[];
     let label: string;
     if (single) {
-      const { data, error } = await db.from("invoices").select(HEADERS + ",recognition")
+      const { data, error } = await db.from("invoices").select(HEADERS + ",recognition,supplier_iban,due_date")
         .eq("organization_id", session.organizationId).eq("id", id).maybeSingle();
       if (error) dbError(error);
       if (!data) throw new ApiError(404, "invoice_not_found");
@@ -120,7 +121,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
     ];
     const title = t(single ? "inv.xlsxTitleSingle" : "inv.xlsxTitleDay");
     const draft = single && invoices[0].status !== "confirmed";
-    const workbook = await buildWorkbook(title, [
+    const daySheets = [
       { name: t("inv.title"), columns: [...base,
         { header: t("inv.edrpou"), key: "supplierCode", type: "text" },
         { header: t("inv.supplierLegalType"), key: "supplierType" },
@@ -147,7 +148,39 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
         { header: t("inv.vatRate"), key: "vatRate", type: "percent" },
         { header: t("inv.xlsxCurrency"), key: "currency", width: 12 },
       ], rows: lineRows },
-    ], [session.organizationName, label, t(draft ? "inv.xlsxDraft" : single ? "inv.xlsxNotProfit" : "inv.xlsxDayHint")]);
+    ] satisfies SheetDef[];
+    const h = headerRows[0];
+    const workbook = await buildWorkbook(title, single ? [{
+      name: t("inv.xlsxTitleSingle"),
+      columns: daySheets[1].columns.slice(base.length, -1),
+      rows: lineRows,
+      document: {
+        details: [
+          { label: t("inv.number"), value: h.invoice, type: "text" },
+          { label: t("inv.date"), value: h.date, type: "date" },
+          { label: t("inv.restaurant"), value: h.restaurant },
+          { label: t("inv.status"), value: h.status },
+          { label: t("inv.supplier"), value: h.supplier },
+          { label: t("inv.supplierLegalType"), value: h.supplierType },
+          { label: t("inv.edrpou"), value: h.supplierCode, type: "text" },
+          { label: t("inv.supplierIban"), value: invoices[0].supplier_iban, type: "text" },
+          { label: t("inv.recipientName"), value: h.recipient },
+          { label: t("inv.recipientLegalType"), value: h.recipientType },
+          { label: t("inv.recipientEdrpou"), value: h.recipientCode, type: "text" },
+          { label: t("inv.dueDate"), value: invoices[0].due_date, type: "date" },
+          { label: t("inv.xlsxCurrency"), value: h.currency },
+          { label: t("inv.pricesIncludeVat"), value: h.taxIncluded },
+          { label: t("inv.vatRate"), value: h.vatRate, type: "percent" },
+        ],
+        amounts: [
+          { label: t("inv.subtotal"), value: h.subtotal, type: "number" },
+          { label: t("inv.vat"), value: h.vat, type: "number" },
+          { label: t("inv.grandTotal"), value: h.total, type: "number" },
+        ],
+      },
+    }] : daySheets, single
+      ? [session.organizationName, t(draft ? "inv.xlsxDraft" : "inv.xlsxNotProfit")]
+      : [session.organizationName, label, t("inv.xlsxDayHint")]);
     await db.rpc("log_action", { p_action: "export", p_entity: "invoice-workbook", p_entity_id: id, p_data: { day, restaurant_id: restaurantId, invoices: invoices.length } });
     const filename = single ? `invoice-${id}.xlsx` : `invoices-${day}-${restaurantId}.xlsx`;
     return new Response(new Uint8Array(workbook), { headers: {
