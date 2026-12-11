@@ -16,6 +16,11 @@ export function sanitizeExtraction(x: Extraction): Extraction {
     const v = cleanNumber(f.value);
     return { value: v, confidence: v === null ? 0 : f.confidence };
   };
+  const pct = (f: NonNullable<Extraction["discount_percent"]> | undefined) => {
+    if (!f) return undefined;
+    const value = num(f);
+    return Number(value.value) > 100 ? { value: null, confidence: 0 } : value;
+  };
   const date = x.invoice_date.value && isIsoDate(x.invoice_date.value) ? x.invoice_date : { value: null, confidence: 0 };
   const edrpou = normalizeEdrpou(x.supplier_edrpou.value);
   return {
@@ -23,6 +28,8 @@ export function sanitizeExtraction(x: Extraction): Extraction {
     supplier_edrpou: { value: edrpou, confidence: edrpou ? x.supplier_edrpou.confidence : 0 },
     invoice_date: date,
     subtotal: num(x.subtotal),
+    discount_amount: x.discount_amount ? num(x.discount_amount) : undefined,
+    discount_percent: pct(x.discount_percent),
     vat_amount: num(x.vat_amount),
     total_amount: num(x.total_amount),
     vat_rate: num(x.vat_rate),
@@ -32,6 +39,8 @@ export function sanitizeExtraction(x: Extraction): Extraction {
       quantity: num(it.quantity),
       unit_price: num(it.unit_price),
       line_total: num(it.line_total),
+      discount_amount: it.discount_amount ? num(it.discount_amount) : undefined,
+      discount_percent: pct(it.discount_percent),
       vat_rate: num(it.vat_rate),
       package_size: num(it.package_size),
       package_unit: { ...it.package_unit, value: it.package_unit.value ? normalizeUnit(it.package_unit.value) : null },

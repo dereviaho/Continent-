@@ -19,6 +19,8 @@ const recipientEdrpou = z.string().trim().refine((value) => value === "" || /^(?
 const supplierIban = z.string().max(100).transform((value) => value.replace(/[\s\u00a0\u202f]/g, "").toUpperCase() || null)
   .refine((value) => value === null || isValidUkrainianIban(value), { message: "supplier_iban_invalid" }).nullable().optional();
 
+const optionalDiscountPercent = optionalDecimal.refine((v) => v === null || Number(v) <= 100, { message: "invalid_number" });
+
 export const confirmItemSchema = z.object({
   name_raw: z.string().trim().min(1).max(500),
   product_id: z.string().uuid().nullable().optional(),
@@ -37,6 +39,8 @@ export const confirmItemSchema = z.object({
   unit: z.string().trim().min(1).max(20),
   unit_price: decimalString,
   line_total: decimalString,
+  discount_amount: optionalDecimal.optional(),
+  discount_percent: optionalDiscountPercent.optional(),
   vat_rate: optionalDecimal,
   package_size: optionalDecimal,
   package_unit: optionalText(20),
@@ -58,6 +62,8 @@ export const confirmSchema = z.object({
   invoice_number: z.string().trim().min(1).max(100),
   invoice_date: isoDate,
   subtotal: optionalDecimal,
+  discount_amount: optionalDecimal.optional(),
+  discount_percent: optionalDiscountPercent.optional(),
   vat_amount: optionalDecimal,
   total_amount: decimalString,
   vat_rate: optionalDecimal,

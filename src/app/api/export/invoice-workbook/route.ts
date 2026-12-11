@@ -10,11 +10,11 @@ const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MAX_INVOICES = 400;
 const MAX_LINES = 20_000;
 const PAGE = 500;
-const HEADERS = "id,invoice_number,invoice_date,status,currency,subtotal,vat_amount,total_amount,prices_include_vat,vat_rate,supplier_name_raw,supplier_edrpou_raw,supplier_legal_type,recipient_name,recipient_legal_type,recipient_edrpou,suppliers(name,edrpou),restaurants(name)";
-const LINES = "id,invoice_id,line_no,name_raw,quantity,unit,package_size,package_unit,unit_price,line_total,vat_rate,profit_code,profit_code_set,products(profit_code)";
+const HEADERS = "id,invoice_number,invoice_date,status,currency,discount_amount,discount_percent,subtotal,vat_amount,total_amount,prices_include_vat,vat_rate,supplier_name_raw,supplier_edrpou_raw,supplier_legal_type,recipient_name,recipient_legal_type,recipient_edrpou,suppliers(name,edrpou),restaurants(name)";
+const LINES = "id,invoice_id,line_no,name_raw,quantity,unit,package_size,package_unit,unit_price,line_total,discount_amount,discount_percent,vat_rate,profit_code,profit_code_set,products(profit_code)";
 interface Invoice {
   id: string; invoice_number: string | null; invoice_date: string | null; status: string; currency: string;
-  subtotal: number | null; vat_amount: number | null; total_amount: number | null; prices_include_vat: boolean; vat_rate: number | null;
+  discount_amount?: number | null; discount_percent?: number | null; subtotal: number | null; vat_amount: number | null; total_amount: number | null; prices_include_vat: boolean; vat_rate: number | null;
   supplier_name_raw: string | null; supplier_edrpou_raw: string | null;
   supplier_iban?: string | null; due_date?: string | null;
   supplier_legal_type: string | null; recipient_name: string | null; recipient_legal_type: string | null; recipient_edrpou: string | null;
@@ -24,7 +24,7 @@ interface Invoice {
 interface Line {
   id: string; invoice_id: string; line_no: number; name_raw: string;
   quantity: number | string | null; unit: string | null; unit_price: number | string | null; line_total: number | string | null;
-  package_size: number | string | null; package_unit: string | null; vat_rate: number | string | null;
+  discount_amount?: number | null; discount_percent?: number | null; package_size: number | string | null; package_unit: string | null; vat_rate: number | string | null;
   profit_code: string | null; profit_code_set: boolean; products: { profit_code: string | null } | null;
 }
 export const maxDuration = 60;
@@ -93,6 +93,8 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
       supplier: inv.suppliers?.name ?? inv.supplier_name_raw, supplierCode: inv.suppliers?.edrpou ?? inv.supplier_edrpou_raw,
       supplierType: legal(inv.supplier_legal_type), recipient: inv.recipient_name, recipientCode: inv.recipient_edrpou,
       recipientType: legal(inv.recipient_legal_type), currency: inv.currency, subtotal: inv.subtotal, vat: inv.vat_amount,
+      discountAmount: inv.status === "confirmed" ? inv.discount_amount : inv.recognition?.extraction?.discount_amount?.value,
+      discountPercent: inv.status === "confirmed" ? inv.discount_percent : inv.recognition?.extraction?.discount_percent?.value,
       taxIncluded: t(inv.prices_include_vat ? "common.yes" : "common.no"), vatRate: inv.vat_rate, total: inv.total_amount,
     }));
     const lineRows = invoices.flatMap<Record<string, unknown>>((inv, i) => {
@@ -102,12 +104,13 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
         ...common, line: x.line_no, name: x.name_raw,
         code: invoiceLineProfitCode(x),
         quantity: x.quantity, unit: x.unit, packageSize: x.package_size, packageUnit: x.package_unit,
-        price: x.unit_price, total: x.line_total, vatRate: x.vat_rate,
+        price: x.unit_price, discountAmount: x.discount_amount, discountPercent: x.discount_percent, total: x.line_total, vatRate: x.vat_rate,
       }));
       // Draft OCR is labeled and exported only on the specific invoice, never as a booked receipt.
       return (inv.recognition?.extraction?.items ?? []).map((x, j) => ({
         ...common, line: j + 1, name: x.name?.value, code: null, quantity: x.quantity?.value, unit: x.unit?.value,
         packageSize: x.package_size?.value, packageUnit: x.package_unit?.value, price: x.unit_price?.value,
+        discountAmount: x.discount_amount?.value, discountPercent: x.discount_percent?.value,
         total: x.line_total?.value, vatRate: x.vat_rate?.value,
       }));
     });
@@ -121,6 +124,11 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
     ];
     const title = t(single ? "inv.xlsxTitleSingle" : "inv.xlsxTitleDay");
     const draft = single && invoices[0].status !== "confirmed";
+    const hasDiscount = (rows: { discountAmount?: unknown; discountPercent?: unknown }[]) => rows.some((row) => row.discountAmount != null || row.discountPercent != null);
+    const discountColumns = (label: string): SheetColumn[] => [
+      { header: t(label) + " · " + t("inv.discountAmount"), key: "discountAmount", type: "number", width: 18 },
+      { header: t(label) + " · %", key: "discountPercent", type: "percent", width: 18 },
+    ];
     const daySheets = [
       { name: t("inv.title"), columns: [...base,
         { header: t("inv.edrpou"), key: "supplierCode", type: "text" },
@@ -128,6 +136,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
         { header: t("inv.recipientName"), key: "recipient", width: 32 },
         { header: t("inv.recipientEdrpou"), key: "recipientCode", type: "text" },
         { header: t("inv.recipientLegalType"), key: "recipientType" },
+        ...(hasDiscount(headerRows) ? discountColumns("inv.documentDiscount") : []),
         { header: t("inv.subtotal"), key: "subtotal", type: "number" },
         { header: t("inv.vat"), key: "vat", type: "number" },
         { header: t("inv.vatRate"), key: "vatRate", type: "percent" },
@@ -144,6 +153,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
         { header: t("prod.packageSize"), key: "packageSize", type: "number", width: 14 },
         { header: t("profit.reportPackageUnit"), key: "packageUnit", width: 16 },
         { header: t("inv.price"), key: "price", type: "number", numFmt: "#,##0.00##" },
+        ...(hasDiscount(lineRows) ? discountColumns("inv.lineDiscount") : []),
         { header: t("inv.lineTotal"), key: "total", type: "number" },
         { header: t("inv.vatRate"), key: "vatRate", type: "percent" },
         { header: t("inv.xlsxCurrency"), key: "currency", width: 12 },
@@ -173,6 +183,8 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
           { label: t("inv.vatRate"), value: h.vatRate, type: "percent" },
         ],
         amounts: [
+          ...(h.discountAmount == null ? [] : [{ label: t("inv.documentDiscount") + " · " + t("inv.discountAmount"), value: h.discountAmount, type: "number" as const }]),
+          ...(h.discountPercent == null ? [] : [{ label: t("inv.documentDiscount") + " · %", value: h.discountPercent, type: "percent" as const }]),
           { label: t("inv.subtotal"), value: h.subtotal, type: "number" },
           { label: t("inv.vat"), value: h.vat, type: "number" },
           { label: t("inv.grandTotal"), value: h.total, type: "number" },

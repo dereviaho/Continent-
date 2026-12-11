@@ -98,7 +98,7 @@ export async function buildWorkbook(title: string, sheets: SheetDef[], meta: str
         row.getCell(labelCol).alignment = { horizontal: "right" };
         const amount = row.getCell(lastColumn);
         amount.value = cellValue(field.value, field.type);
-        amount.numFmt = "#,##0.00";
+        amount.numFmt = field.type === "percent" ? '0.00##"%"' : "#,##0.00";
         row.font = { bold: true };
       }
       ws.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${headerRow.number}:${headerRow.number}` };

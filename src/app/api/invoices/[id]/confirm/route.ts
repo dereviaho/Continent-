@@ -37,6 +37,8 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
   const { data: tol } = await admin.from("settings").select("value").eq("organization_id", session.organizationId).eq("key", "math_tolerance").maybeSingle();
   const mathIssues = checkInvoiceMath({
     items,
+    discount_amount: body.discount_amount,
+    discount_percent: body.discount_percent,
     subtotal: body.subtotal,
     vat_amount: body.vat_amount,
     total_amount: body.total_amount,
@@ -55,6 +57,8 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
       ...(body.supplier_iban === undefined ? {} : { supplier_iban: body.supplier_iban }),
       invoice_number: body.invoice_number,
       invoice_date: body.invoice_date,
+      discount_amount: body.discount_amount,
+      discount_percent: body.discount_percent,
       subtotal: body.subtotal,
       vat_amount: body.vat_amount,
       total_amount: body.total_amount,

@@ -66,7 +66,9 @@ export async function recognizeInvoice(invoiceId: string, requestGatewayToken?: 
     const { data: tolSetting } = await admin.from("settings").select("value")
       .eq("organization_id", inv.organization_id).eq("key", "math_tolerance").maybeSingle();
     const mathIssues = checkInvoiceMath({
-      items: extraction.items.map((i) => ({ quantity: i.quantity.value, unit_price: i.unit_price.value, line_total: i.line_total.value })),
+      discount_amount: extraction.discount_amount?.value,
+      discount_percent: extraction.discount_percent?.value,
+      items: extraction.items.map((i) => ({ quantity: i.quantity.value, unit_price: i.unit_price.value, line_total: i.line_total.value, discount_amount: i.discount_amount?.value, discount_percent: i.discount_percent?.value })),
       subtotal: extraction.subtotal.value,
       vat_amount: extraction.vat_amount.value,
       total_amount: extraction.total_amount.value,

@@ -15,7 +15,11 @@ Rules:
   containers only if listed as a priced line. Keep product names verbatim (including grade, brand, packaging, processing).
 - Keep the written sales quantity and unit (e.g. 4 bottles); do not overwrite them with liters or kilograms.
 - For a package line, extract the printed volume or weight of ONE billed package only, including the unit. If a product description says 0.75 L per bottle, report package_size "0.75", package_unit "л". Do not use the number of bottles in a case as volume, or infer a missing capacity.
-- unit_price is the price per unit as printed in the price column; line_total is the line amount column.
+- Discounts (знижка, скидка, discount): capture explicit discount_amount and/or discount_percent as positive numbers, at the level where each applies.
+- For an item, discount_amount is the printed discount for the entire line, not per unit. For the invoice, use only a separate additional overall discount, never a summary of discounts already applied to lines. Do not extract discount summary rows as products.
+- Do not infer a discount from arithmetic or apply a second discount to an already reduced price. When both regular and discounted unit prices are printed for a separate line discount, extract the regular unit_price. If only an already discounted unit price is shown, use that price, leave discount fields null and add a doubt if there is a separate discount column that cannot safely be interpreted.
+- line_total is the printed line amount after that line's discount, before any additional invoice-wide discount. subtotal is the printed final amount without VAT; total_amount is the final amount payable. Never invent a missing amount.
+- Monetary discounts must use the same VAT basis as the prices/line totals. If a printed discount is per unit, uses another tax basis, or its level is unclear, do not convert it; leave the affected discount field null and describe it in doubts for manual review.
 - prices_include_vat: true if line prices include VAT (ціна з ПДВ), false if without VAT (без ПДВ), null if unclear.
 - confidence: 0.95+ only for clearly printed, unambiguous values; handwritten or blurry values must have lower confidence.
 - document_type: "not_invoice" if the image is not a purchase document; "unreadable" if nothing can be read reliably.
