@@ -6,7 +6,7 @@ import { GET } from "@/app/api/export/invoice-workbook/route";
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), eq: vi.fn(), in: vi.fn(), rpc: vi.fn(), role: "accountant",
   restaurant: "2ffd72b8-e27e-4d33-81fc-6a505f180e77", invoice: "3eecccb7-516f-4a26-a692-bf50bc9eef74",
-  status: "confirmed", visible: true }));
+  status: "confirmed", visible: true, discounts: false }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => ({ id: "user", role: mocks.role, organizationId: "org", organizationName: "Test" }) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: async () => ({ data: true }) }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: mocks.from, rpc: mocks.rpc }) }));
@@ -21,10 +21,11 @@ const file = async (response: Response) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.role = "accountant"; mocks.status = "confirmed"; mocks.visible = true;
+  mocks.role = "accountant"; mocks.status = "confirmed"; mocks.visible = true; mocks.discounts = false;
   mocks.from.mockImplementation((table: string) => {
     const invoice = { id: mocks.invoice, invoice_number: "0004", invoice_date: "2026-12-09", status: mocks.status,
       subtotal: 129.17, vat_amount: 25.83, total_amount: 155, prices_include_vat: true, currency: "UAH",
+      ...(mocks.discounts ? { discount_amount: 5, discount_percent: 3.125 } : {}),
       supplier_legal_type: "tov", supplier_iban: "UA123456789012345678901234567", recipient_name: "Test recipient",
       suppliers: { name: "Supplier" }, restaurants: { name: "Test restaurant" },
       recognition: { extraction: { items: [{ name: { value: "OCR item" }, quantity: { value: "1" }, unit: { value: "кг" } }] } },
@@ -36,7 +37,8 @@ beforeEach(() => {
       limit: vi.fn(async () => ({ data: [invoice] })),
       range: vi.fn(async () => ({ data: [{ invoice_id: mocks.invoice, line_no: 1, name_raw: "Olives",
         profit_code: "000007", profit_code_set: true, products: { profit_code: "000005" },
-        unit: "шт", quantity: "2", unit_price: "77.5123", line_total: "155" }] })),
+        unit: "шт", quantity: "2", unit_price: "77.5123", line_total: mocks.discounts ? "160" : "155",
+        ...(mocks.discounts ? { discount_amount: 2, discount_percent: 1.23 } : {}) }] })),
       maybeSingle: vi.fn(async () => ({ data: !mocks.visible ? null : table === "restaurants" ? { id: mocks.restaurant, name:"Test restaurant" } : invoice })),
     };
     expect(["invoices","restaurants","invoice_items"]).toContain(table);
@@ -97,6 +99,24 @@ describe("invoice workbooks", () => {
     expect(total.value).toBe(155);
     expect(total.numFmt).toBe("#,##0.00");
     expect(sheet.pageSetup.fitToWidth).toBe(1);
+  });
+  it("exports separate numeric line and document discounts alongside the actual payable total", async () => {
+    mocks.discounts = true;
+    const [sheet] = (await file(await go("invoice="+mocks.invoice))).worksheets;
+    let line = 0;
+    const values: Record<string, unknown> = {};
+    sheet.eachRow((row) => {
+      if (row.getCell(2).value === "Olives") line = row.number;
+      const label = row.getCell(9).value;
+      if (typeof label === "string") values[label] = row.getCell(12).value;
+    });
+    expect(line).toBeGreaterThan(0);
+    expect(sheet.getCell(line, 9).value).toBe(2);
+    expect(sheet.getCell(line, 10).value).toBeCloseTo(1.23);
+    expect(sheet.getCell(line, 11).value).toBe(160);
+    expect(values["inv.documentDiscount · inv.discountAmount"]).toBe(5);
+    expect(values["inv.documentDiscount · %"]).toBeCloseTo(3.125);
+    expect(values["inv.grandTotal"]).toBe(155);
   });
   it("labels a downloaded draft and does not invent unconfirmed Profit codes", async () => {
     mocks.status = "needs_fix";

@@ -8,7 +8,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { useToast } from "@/components/toast";
 import { api, ClientApiError, errorText } from "@/lib/client-api";
-import { checkInvoiceMath, type MathIssue } from "@/lib/invoice-math";
+import { checkInvoiceMath, discountedInvoiceTotal, discountedLineTotal, hasInvoiceDiscount, type MathIssue } from "@/lib/invoice-math";
 import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { normalizeUnit } from "@/lib/normalize";
@@ -26,6 +26,8 @@ export interface EditorItem {
   unit: string;
   unit_price: string;
   line_total: string;
+  discount_amount?: string;
+  discount_percent?: string;
   package_size: string;
   package_unit: string;
   vat_rate: string;
@@ -34,7 +36,7 @@ export interface EditorItem {
   chosenProfitCode?: string | null;
   savedLineProfitCode?: string | null;
   newCategoryId: string;
-  conf: Partial<Record<"name" | "quantity" | "unit" | "unit_price" | "line_total" | "package_size" | "package_unit", number>>;
+  conf: Partial<Record<"name" | "quantity" | "unit" | "unit_price" | "line_total" | "discount_amount" | "discount_percent" | "package_size" | "package_unit", number>>;
 }
 
 export interface EditorInitial {
@@ -47,6 +49,8 @@ export interface EditorInitial {
   invoice_number: string;
   invoice_date: string;
   subtotal: string;
+  discount_amount?: string;
+  discount_percent?: string;
   vat_amount: string;
   total_amount: string;
   vat_rate: string;
@@ -54,7 +58,7 @@ export interface EditorInitial {
   due_date: string;
   review_comment: string;
   items: EditorItem[];
-  conf: Partial<Record<"supplier_name" | "supplier_edrpou" | "supplier_legal_type" | "supplier_iban" | "recipient_legal_type" | "recipient_name" | "recipient_edrpou" | "invoice_number" | "invoice_date" | "subtotal" | "vat_amount" | "total_amount", number>>;
+  conf: Partial<Record<"supplier_name" | "supplier_edrpou" | "supplier_legal_type" | "supplier_iban" | "recipient_legal_type" | "recipient_name" | "recipient_edrpou" | "invoice_number" | "invoice_date" | "subtotal" | "discount_amount" | "discount_percent" | "vat_amount" | "total_amount", number>>;
 }
 
 const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "бан", "пач"];
@@ -99,7 +103,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   const defaultCat = categories.find((c) => c.code === "other")?.id ?? "";
 
   const mathIssues: MathIssue[] = useMemo(
-    () => checkInvoiceMath({ items: s.items, subtotal: s.subtotal, vat_amount: s.vat_amount, total_amount: s.total_amount, prices_include_vat: s.prices_include_vat }, tolerance),
+    () => checkInvoiceMath(s, tolerance),
     [s, tolerance],
   );
   const matchProfit = useMemo(() => createProfitMatcher(profitCatalogue), [profitCatalogue]);
@@ -126,9 +130,10 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   });
   const reviewedCodes = JSON.stringify(profitCodes);
   const needsReview = requirePhotoReview && (reviewedForm?.form !== s || reviewedForm.codes !== reviewedCodes);
+  const calculatedTotal = discountedInvoiceTotal(s);
   const profitResults = useMemo(() => searchProfit(profitQuery, profitCatalogue), [profitCatalogue, profitQuery]);
   const packaging = new Set(["пл", "шт", "уп", "ящ", "бан", "пач"]);
-  const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch").map((i) => (i as { line: number }).line));
+  const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch" || i.code === "line_discount_invalid").map((i) => (i as { line: number }).line));
 
   const doubt = (conf: number | undefined, value: string | null | undefined) => conf !== undefined && (conf < LOW_CONF || !value);
   const lowCount =
@@ -168,6 +173,8 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           invoice_number: s.invoice_number,
           invoice_date: s.invoice_date,
           subtotal: s.subtotal || null,
+          discount_amount: s.discount_amount || null,
+          discount_percent: s.discount_percent || null,
           vat_amount: s.vat_amount || null,
           total_amount: s.total_amount,
           vat_rate: s.vat_rate || null,
@@ -185,6 +192,8 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
             unit: it.unit,
             unit_price: it.unit_price,
             line_total: it.line_total,
+            discount_amount: it.discount_amount || null,
+            discount_percent: it.discount_percent || null,
             vat_rate: it.vat_rate || null,
             package_size: it.package_size || null,
             package_unit: it.package_unit || null,
@@ -277,6 +286,18 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
         <Field label={t("inv.date")}>
           <Input type="date" value={s.invoice_date} doubt={doubt(s.conf.invoice_date, s.invoice_date)} onChange={(e) => setS({ ...s, invoice_date: e.target.value })} required />
         </Field>
+        <details className="rounded-lg border border-line p-3 sm:col-span-2" open={hasInvoiceDiscount(s) || undefined}>
+          <summary className="cursor-pointer text-sm font-medium">{t("inv.documentDiscount")}</summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <Field label={t("inv.discountPercent")}><Input inputMode="decimal" value={s.discount_percent ?? ""} doubt={doubt(s.conf.discount_percent, s.discount_percent)} onChange={(e) => setS({ ...s, discount_percent: e.target.value })} /></Field>
+            <Field label={t("inv.discountAmount")}><Input inputMode="decimal" value={s.discount_amount ?? ""} doubt={doubt(s.conf.discount_amount, s.discount_amount)} onChange={(e) => setS({ ...s, discount_amount: e.target.value })} /></Field>
+          </div>
+          <p className="mt-2 text-xs text-muted">{t("inv.documentDiscountHelp")}</p>
+          {calculatedTotal ? <Button type="button" variant="outline" size="sm" className="mt-2"
+            onClick={() => setS({ ...s, total_amount: calculatedTotal.total, subtotal: calculatedTotal.subtotal ?? s.subtotal })}>
+            {t("inv.useDiscountedTotal", { amount: calculatedTotal.total })}
+          </Button> : null}
+        </details>
         <Field label={t("inv.subtotal")}>
           <Input inputMode="decimal" value={s.subtotal} doubt={doubt(s.conf.subtotal, s.subtotal)} onChange={(e) => setS({ ...s, subtotal: e.target.value })} />
         </Field>
@@ -374,6 +395,18 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.lineTotal")}</span>
                 <Input inputMode="decimal" value={it.line_total} doubt={doubt(it.conf.line_total, it.line_total)} onChange={(e) => setItem(i, { line_total: e.target.value })} className={cn("h-9 font-medium", lineIssues.has(i + 1) && "border-up")} />
               </div>
+              <details className="col-span-12 rounded-lg border border-line p-2" open={hasInvoiceDiscount(it) || undefined}>
+                <summary className="cursor-pointer text-xs font-medium">{t("inv.lineDiscount")}</summary>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Field label={t("inv.discountPercent")}><Input inputMode="decimal" value={it.discount_percent ?? ""} doubt={doubt(it.conf.discount_percent, it.discount_percent)} onChange={(e) => setItem(i, { discount_percent: e.target.value })} /></Field>
+                  <Field label={t("inv.discountAmount")}><Input inputMode="decimal" value={it.discount_amount ?? ""} doubt={doubt(it.conf.discount_amount, it.discount_amount)} onChange={(e) => setItem(i, { discount_amount: e.target.value })} /></Field>
+                </div>
+                <p className="mt-2 text-xs text-muted">{t("inv.lineDiscountHelp")}</p>
+                {discountedLineTotal(it) !== null ? <Button type="button" variant="outline" size="sm" className="mt-2"
+                  onClick={() => setItem(i, { line_total: discountedLineTotal(it)! })}>
+                  {t("inv.useDiscountedTotal", { amount: discountedLineTotal(it)! })}
+                </Button> : null}
+              </details>
               <div className="col-span-12 flex flex-wrap items-center gap-2" role="group" aria-label={t("inv.quickUnits")}>
                 <span className="text-xs text-muted">{t("inv.quickUnits")}</span>
                 {QUICK_UNITS.map((unit) => {

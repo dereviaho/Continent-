@@ -26,7 +26,7 @@ type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?:
 
 interface ItemRow {
   id: string; profit_code: string | null; profit_code_set: boolean; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
-  line_total: string; vat_rate: string | null; package_size: string | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
+  discount_amount: number | null; discount_percent: number | null; line_total: string; vat_rate: string | null; package_size: string | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
 }
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -47,7 +47,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const orgWide = can(session.role, "viewFinance");
   const [{ data: files }, { data: items }, { data: alerts }, { data: categories }, { data: suppliers }, { data: settings }, payments, { data: revisions }] = await Promise.all([
     supabase.from("invoice_files").select("id, original_name, mime_type, size_bytes, page_no").eq("invoice_id", id).order("page_no"),
-    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, vat_rate, package_size, package_unit, profit_code, profit_code_set, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
+    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, discount_amount, discount_percent, vat_rate, package_size, package_unit, profit_code, profit_code_set, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
     supabase.from("price_alerts").select("id, invoice_item_id, previous_price, new_price, diff, diff_pct, direction, previous_date, previous_invoice_id, unit, products(name)").eq("invoice_id", id),
     supabase.from("product_categories").select("id, code, name").eq("is_archived", false).order("sort_order"),
     supabase.from("suppliers").select("id, name, edrpou").eq("is_archived", false).order("name").limit(2000),
@@ -115,12 +115,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       });
       return {
         key: `r${i}`,
-        name_raw: v(it.name), quantity: v(it.quantity), unit: v(it.unit) || "шт", unit_price: v(it.unit_price), line_total: v(it.line_total),
+        name_raw: v(it.name), quantity: v(it.quantity), unit: v(it.unit) || "шт", unit_price: v(it.unit_price), line_total: v(it.line_total), discount_amount: v(it.discount_amount), discount_percent: v(it.discount_percent),
         package_size: v(it.package_size), package_unit: v(it.package_unit), vat_rate: v(it.vat_rate),
         product: { product_id: current ? auto?.product_id ?? null : null, product_label: current?.name ?? null, product_unit: current?.base_unit ?? null, profit_code: current?.profit_code ?? null },
         suggestion: m ? { source: m.source, confidence: m.confidence, reason: m.reason, candidates, product_id: m.product_id } : null,
         newCategoryId: otherCat,
-        conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total), package_size: c(it.package_size), package_unit: c(it.package_unit) },
+        conf: { name: c(it.name), quantity: c(it.quantity), unit: c(it.unit), unit_price: c(it.unit_price), line_total: c(it.line_total), discount_amount: it.discount_amount?.value ? c(it.discount_amount) : undefined, discount_percent: it.discount_percent?.value ? c(it.discount_percent) : undefined, package_size: c(it.package_size), package_unit: c(it.package_unit) },
       };
     });
     const known = profitAliasSupplierId ? sups.find((s) => s.id === profitAliasSupplierId) : null;
@@ -130,13 +130,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       supplier_iban: v(x?.supplier_iban),
       recipient_legal_type: legalType(x?.recipient_legal_type?.value),
       recipient_name: v(x?.recipient_name), recipient_edrpou: v(x?.recipient_edrpou),
-      invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), vat_amount: v(x?.vat_amount),
+      invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), discount_amount: v(x?.discount_amount), discount_percent: v(x?.discount_percent), vat_amount: v(x?.vat_amount),
       total_amount: v(x?.total_amount), vat_rate: v(x?.vat_rate), prices_include_vat: x?.prices_include_vat?.value ?? true,
       due_date: inv.due_date ?? "", review_comment: inv.review_comment ?? "",
       items: editorItems.length ? editorItems : [{ key: "n0", name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", package_unit: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: otherCat, conf: {} }],
       conf: x ? {
         supplier_name: c(x.supplier_name), supplier_edrpou: x.supplier_edrpou.value ? c(x.supplier_edrpou) : undefined, invoice_number: c(x.invoice_number),
-        invoice_date: c(x.invoice_date), subtotal: x.subtotal.value ? c(x.subtotal) : undefined, vat_amount: x.vat_amount.value ? c(x.vat_amount) : undefined, total_amount: c(x.total_amount),
+        invoice_date: c(x.invoice_date), discount_amount: x.discount_amount?.value ? c(x.discount_amount) : undefined, discount_percent: x.discount_percent?.value ? c(x.discount_percent) : undefined, subtotal: x.subtotal.value ? c(x.subtotal) : undefined, vat_amount: x.vat_amount.value ? c(x.vat_amount) : undefined, total_amount: c(x.total_amount),
         supplier_legal_type: c(x.supplier_legal_type), supplier_iban: c(x.supplier_iban),
         recipient_legal_type: c(x.recipient_legal_type), recipient_name: c(x.recipient_name), recipient_edrpou: c(x.recipient_edrpou),
       } : {},
@@ -147,12 +147,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     supplier: { id: supplier?.id ?? null, name: supplier?.name ?? inv.supplier_name_raw ?? "", edrpou: supplier?.edrpou ?? "" },
     supplier_legal_type: legalType(inv.supplier_legal_type), supplier_iban: inv.supplier_iban ?? "",
     recipient_legal_type: legalType(inv.recipient_legal_type), recipient_name: inv.recipient_name ?? "", recipient_edrpou: inv.recipient_edrpou ?? "",
-    invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "", subtotal: inv.subtotal ?? "", vat_amount: inv.vat_amount ?? "",
+    invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "", subtotal: inv.subtotal ?? "", discount_amount: String(inv.discount_amount ?? ""), discount_percent: String(inv.discount_percent ?? ""), vat_amount: inv.vat_amount ?? "",
     total_amount: inv.total_amount ?? "", vat_rate: inv.vat_rate ?? "", prices_include_vat: inv.prices_include_vat, due_date: inv.due_date ?? "",
     review_comment: inv.review_comment ?? "",
     items: itemRows.map((it) => ({
       key: it.id, name_raw: it.name_raw, quantity: String(Number(it.quantity)), unit: it.unit, unit_price: String(Number(it.unit_price)),
-      line_total: it.line_total, package_size: it.package_size ?? "", package_unit: it.package_unit ?? "", vat_rate: it.vat_rate ?? "",
+      line_total: it.line_total, discount_amount: String(it.discount_amount ?? ""), discount_percent: String(it.discount_percent ?? ""), package_size: it.package_size ?? "", package_unit: it.package_unit ?? "", vat_rate: it.vat_rate ?? "",
       product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null, profit_code: it.products?.profit_code ?? null },
       savedLineProfitCode: it.profit_code_set ? it.profit_code : undefined, suggestion: null, newCategoryId: otherCat, conf: {},
     })),
@@ -246,7 +246,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                             </Td>
                             <Td className="text-right">{formatNumber(it.quantity, locale)} {it.unit}</Td>
                             <Td className="text-right">{formatMoney(it.unit_price, locale)}</Td>
-                            <Td className="text-right font-medium">{formatMoney(it.line_total, locale)}</Td>
+                            <Td className="text-right font-medium">{formatMoney(it.line_total, locale)}
+                              {it.discount_amount != null || it.discount_percent != null ? <div className="text-xs font-normal text-muted">
+                                {t("inv.lineDiscount")}: {[it.discount_percent == null ? null : formatNumber(it.discount_percent, locale) + "%", it.discount_amount == null ? null : formatMoney(it.discount_amount, locale)].filter(Boolean).join(" · ")}
+                              </div> : null}
+                            </Td>
                             <Td className="text-right">
                               {a ? (
                                 <div>
@@ -261,6 +265,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     </tbody>
                   </Table>
                   <dl className="ml-auto mt-3 grid max-w-xs grid-cols-2 gap-x-4 gap-y-1 px-5 text-sm">
+                    {inv.discount_amount != null || inv.discount_percent != null ? <><dt className="text-muted">{t("inv.documentDiscount")}</dt><dd className="text-right tabular">
+                      {[inv.discount_percent == null ? null : formatNumber(inv.discount_percent, locale) + "%", inv.discount_amount == null ? null : formatMoney(inv.discount_amount, locale)].filter(Boolean).join(" · ")}
+                    </dd></> : null}
                     {inv.subtotal ? <><dt className="text-muted">{t("inv.subtotal")}</dt><dd className="text-right tabular">{formatMoney(inv.subtotal, locale)}</dd></> : null}
                     {inv.vat_amount ? <><dt className="text-muted">{t("inv.vat")}</dt><dd className="text-right tabular">{formatMoney(inv.vat_amount, locale)}</dd></> : null}
                     <dt className="font-medium">{t("inv.grandTotal")}</dt><dd className="text-right font-semibold tabular">{formatMoney(inv.total_amount, locale)}</dd>
