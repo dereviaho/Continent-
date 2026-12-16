@@ -1,5 +1,6 @@
 import { normalizeHrPhoto } from "@/lib/hr-photo.server";
 import { z } from "zod";
+import { HR_FORMS } from "@/lib/hr-preview";
 import { ApiError, apiRoute, parseJson } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { HR_PHOTO_MAX, hrCommand, hrFieldsValid } from "@/lib/hr-documents";
@@ -33,6 +34,27 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   const db = await createClient();
   const org = session.organizationId;
   const q = req.nextUrl.searchParams;
+  if (q.has("download")) {
+    const form = HR_FORMS.find(({ id }) => id === q.get("download"));
+    if (!form) throw new ApiError(404, "hr_form_not_found");
+    let fields: Record<string, unknown> | null = null;
+    if (q.has("card")) {
+      const { data, error } = await db.from("hr_document_drafts").select("fields")
+        .eq("organization_id", org).eq("card_id", cardId(q.get("card"))).eq("form_key", form.id).maybeSingle();
+      fail(error);
+      if (!data) throw new ApiError(404, "hr_draft_not_found");
+      fields = data.fields as Record<string, unknown>;
+    }
+    const { makeHrDocx } = await import("@/lib/hr-docx.server");
+    const bytes = await makeHrDocx(form.id, fields);
+    return new Response(new Uint8Array(bytes), { headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "Content-Disposition": 'attachment; filename="continent-' + form.id + (fields ? '-draft.docx"' : '-template.docx"'),
+      "Cache-Control": "private, no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    }});
+  }
   if (q.has("photo")) {
     const { data, error } = await db.from("hr_employee_photos").select("jpeg").eq("organization_id", org)
       .eq("card_id", cardId(q.get("photo"))).maybeSingle();
@@ -94,6 +116,13 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     fail(error);
     if (!data) throw new ApiError(404, "hr_card_not_found");
     return { card: data };
+  }
+  if (body.action === "deleteCard") {
+    const { data, error } = await db.from("hr_employee_cards").delete().eq("organization_id", org)
+      .eq("id", body.card).select("id").maybeSingle();
+    fail(error);
+    if (!data) throw new ApiError(404, "hr_card_not_found");
+    return { ok: true };
   }
   if (body.action === "removePhoto") {
     const { error } = await db.from("hr_employee_photos").delete().eq("organization_id", org).eq("card_id", body.card);

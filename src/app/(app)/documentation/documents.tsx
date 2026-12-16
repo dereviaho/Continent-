@@ -18,6 +18,15 @@ const locales = {
   en: { title: "Documentation", templates: "Templates", documents: "Employee documents", owner: "Owner only", hint: "Cards, photos and drafts are stored in Continent Control. These are editable drafts, not signed documents.", open: "Open form", add: "Create employee card", employee: "Employee", name: "Full name", position: "Position", department: "Department or restaurant", edit: "Edit card", cancel: "Cancel", saveCard: "Save card", empty: "Create an employee card to add a photo and fill out a form.", photo: "Add / replace photo", remove: "Remove photo", photoHint: "JPG, PNG, WebP or HEIC, up to 4 MB.", form: "Document", draft: "Save draft", saved: "Saved", unsaved: "Unsaved edits", loading: "Loading…", busy: "Saving…", error: "Something went wrong. Please try again.", reload: "Reload data", conflict: "This draft changed in another tab. Copy your edits and refresh.", photoError: "Unable to read the photo. Try a JPG under 4 MB.", tooLarge: "Choose an image up to 4 MB.", stored: "Draft saved", date: "Updated" },
 } as const;
 
+const filesText = {
+  uk: { download: "Скачати Word", blank: "Скачати бланк", noDraft: "Ще не заповнено", draft: "Є чернетка", remove: "Видалити картку", removed: "Картку видалено",
+    warning: "Фото та всі чернетки цієї картки буде видалено без відновлення. Обліковий запис не зміниться." },
+  ru: { download: "Скачать Word", blank: "Скачать бланк", noDraft: "Ещё не заполнен", draft: "Есть черновик", remove: "Удалить карточку", removed: "Карточка удалена",
+    warning: "Фото и все черновики этой карточки будут удалены без восстановления. Учётная запись не изменится." },
+  en: { download: "Download Word", blank: "Download blank form", noDraft: "Not filled out", draft: "Draft saved", remove: "Delete card", removed: "Card deleted",
+    warning: "The photo and all drafts for this card will be permanently deleted. The login account will not change." },
+} as const;
+
 type CardInfo = { drafts: HrDraft[]; hasPhoto: boolean };
 type Person = Pick<HrCard, "name" | "position" | "department">;
 type Fields = Record<string, string>;
@@ -36,6 +45,7 @@ const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
 
 export function HrDocuments({ locale }: { locale: Locale }) {
   const t = locales[locale] ?? locales.uk;
+  const ft = filesText[locale] ?? filesText.uk;
   const [tab, setTab] = useState<"templates" | "documents">("templates");
   const [cards, setCards] = useState<HrCard[]>([]);
   const [selected, setSelected] = useState("");
@@ -43,6 +53,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
   const [detailLoads, setDetailLoads] = useState(0);
   const [listLoaded, setListLoaded] = useState(false);
   const [detail, setDetail] = useState<(CardInfo & { id: string }) | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [cardEditor, setCardEditor] = useState<"create" | "edit" | null>(null);
   const [person, setPerson] = useState<Person>(blank);
   const [formId, setFormId] = useState(HR_FORMS[0].id);
@@ -52,6 +63,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
   const [photoStamp, setPhotoStamp] = useState(0);
   const photoPicker = useRef<HTMLInputElement>(null);
+  const formPanel = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +103,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
     } finally { setBusy(false); }
   }
   function openEditor(mode: "create" | "edit") {
-    setTab("documents"); clearStatus(); setCardEditor(mode);
+    setTab("documents"); clearStatus(); setConfirmDelete(false); setCardEditor(mode);
     setPerson(mode === "edit" && card ? { name: card.name, position: card.position, department: card.department } : blank);
   }
   function saveCard(event: FormEvent<HTMLFormElement>) {
@@ -125,6 +137,21 @@ export function HrDocuments({ locale }: { locale: Locale }) {
       setPhotoStamp(Date.now());
     }, t.saved);
   }
+  function selectForm(id: string) {
+    setFormId(id); clearStatus();
+    requestAnimationFrame(() => formPanel.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }
+  function deleteCard() {
+    if (!card || cardEditor !== "edit" || !confirmDelete) return;
+    const id = card.id;
+    void mutate(async () => {
+      await post({ action: "deleteCard", card: id, confirmed: true });
+      const remaining = cards.filter((entry) => entry.id !== id);
+      setCards(remaining); setSelected(remaining[0]?.id ?? ""); setDetail(null);
+      setLocal((old) => Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith(id + ":"))));
+      setCardEditor(null); setConfirmDelete(false);
+    }, ft.removed);
+  }
   function removePhoto() {
     if (!card || !info) return;
     void mutate(async () => {
@@ -147,13 +174,16 @@ export function HrDocuments({ locale }: { locale: Locale }) {
     {tab === "templates" ? <ul className="grid gap-3 sm:grid-cols-2">
       {HR_FORMS.map((item) => <li className={`${panel} flex flex-col items-start justify-between gap-3`} key={item.id}>
         <h2 className="flex gap-2 font-semibold"><FileText className="size-5 shrink-0 text-muted" />{item.title}</h2>
-        <button type="button" className={quiet} onClick={() => { setFormId(item.id); setTab("documents"); clearStatus(); }}>{t.open}</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={quiet} onClick={() => { setFormId(item.id); setTab("documents"); clearStatus(); }}>{t.open}</button>
+          <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.blank}</a>
+        </div>
       </li>)}
     </ul> : <>
       <section className={`${panel} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {card ? <label className="min-w-0 flex-1 space-y-1 text-sm font-medium"><span>{t.employee}</span>
-            <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setCardEditor(null); clearStatus(); }}>
+            <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setCardEditor(null); setConfirmDelete(false); clearStatus(); }}>
               {cards.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.department ? ` · ${entry.department}` : ""}</option>)}
             </select></label> : <p className="text-sm text-muted">{listLoaded ? t.empty : t.loading}</p>}
           <button type="button" disabled={busy || !listLoaded} className={primary} onClick={() => openEditor("create")}>{t.add}</button>
@@ -166,8 +196,18 @@ export function HrDocuments({ locale }: { locale: Locale }) {
                 maxLength={field === "name" ? 200 : 150} onChange={(e) => setPerson((old) => ({ ...old, [field]: e.target.value }))} />
             </label>)}
           </div>
-          <div className="flex gap-2"><button disabled={busy} className={primary}>{t.saveCard}</button>
-            <button type="button" disabled={busy} className={quiet} onClick={() => setCardEditor(null)}>{t.cancel}</button></div>
+          <div className="flex flex-wrap gap-2"><button disabled={busy || confirmDelete} className={primary}>{t.saveCard}</button>
+            <button type="button" disabled={busy} className={quiet} onClick={() => { setCardEditor(null); setConfirmDelete(false); }}>{t.cancel}</button>
+            {cardEditor === "edit" && card && !confirmDelete && <button type="button" disabled={busy}
+              className={`${quiet} text-red-700`} onClick={() => { clearStatus(); setConfirmDelete(true); }}>{ft.remove}</button>}
+          </div>
+          {confirmDelete && card && <div role="alert" className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+            <p><strong>{card.name}</strong>. {ft.warning}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy} className="rounded-xl bg-red-700 px-3 py-2 font-semibold text-white disabled:opacity-50" onClick={deleteCard}>{ft.remove}</button>
+              <button type="button" disabled={busy} className={quiet} onClick={() => setConfirmDelete(false)}>{t.cancel}</button>
+            </div>
+          </div>}
         </form> : card && <div className="flex items-center gap-4">
           <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-canvas text-muted">
             {info?.hasPhoto ? (
@@ -187,12 +227,26 @@ export function HrDocuments({ locale }: { locale: Locale }) {
           </div>
         </div>}
       </section>
-      {card && info && !cardEditor && <form className={`${panel} space-y-4`} onSubmit={saveDraft}>
-        <label className="block space-y-1 text-sm font-medium"><span>{t.form}</span>
-          <select className={input} value={formId} disabled={busy} onChange={(e) => { setFormId(e.target.value); clearStatus(); }}>
-            {HR_FORMS.map((item) => <option key={item.id} value={item.id}>{item.title}{info.drafts.some((d) => d.form_key === item.id) ? " ✓" : ""}</option>)}
-          </select>
-        </label>
+      {card && info && !cardEditor && <section className={`${panel} space-y-3`}>
+        <h2 className="text-lg font-semibold">{t.templates}</h2>
+        <ul className="divide-y divide-line">
+          {HR_FORMS.map((item) => {
+            const draft = info.drafts.find((doc) => doc.form_key === item.id);
+            const editing = Boolean(local[`${card.id}:${item.id}`]);
+            return <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium">{item.title}</p>
+                <p className="text-xs text-muted">{editing ? t.unsaved : draft ? ft.draft : ft.noDraft}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy} aria-pressed={formId === item.id} className={quiet} onClick={() => selectForm(item.id)}>{t.open}</button>
+                {draft && !editing && <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}`} download>{ft.download}</a>}
+              </div>
+            </li>;
+          })}
+        </ul>
+      </section>}
+      {card && info && !cardEditor && <form ref={formPanel} className={`${panel} space-y-4 scroll-mt-4`} onSubmit={saveDraft}>
         <h2 className="text-lg font-semibold">{form.title}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {form.fields.map(([field, label, kind]) => {
@@ -207,6 +261,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button className={primary} disabled={busy}>{t.draft}</button>
+          {saved && !local[key] && <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}`} download>{ft.download}</a>}
           <span className="text-sm text-muted">{local[key] ? t.unsaved : saved ? `${t.date}: ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv" }).format(new Date(saved.updated_at))}` : ""}</span>
         </div>
       </form>}

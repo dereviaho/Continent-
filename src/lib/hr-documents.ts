@@ -14,6 +14,7 @@ export const hrCommand = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("draft"), card: id, form: z.string().max(30), revision: z.number().int().min(0).max(2_000_000_000),
     fields: z.record(z.string().max(64), z.string().max(2500)) }),
   z.strictObject({ action: z.literal("removePhoto"), card: id }),
+  z.strictObject({ action: z.literal("deleteCard"), card: id, confirmed: z.literal(true) }),
 ]);
 export function hrFieldsValid(formId: string, fields: Record<string, string>) {
   const form = HR_FORMS.find(({ id }) => id === formId);
