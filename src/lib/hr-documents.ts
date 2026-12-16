@@ -1,0 +1,26 @@
+import { z } from "zod";
+import { HR_FORMS } from "./hr-preview";
+
+const id = z.string().uuid();
+const cardValues = {
+  name: z.string().trim().min(2).max(200),
+  position: z.string().trim().max(150),
+  department: z.string().trim().max(150),
+};
+
+export const hrCommand = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("create"), ...cardValues }),
+  z.strictObject({ action: z.literal("edit"), card: id, ...cardValues }),
+  z.strictObject({ action: z.literal("draft"), card: id, form: z.string().max(30), revision: z.number().int().min(0).max(2_000_000_000),
+    fields: z.record(z.string().max(64), z.string().max(2500)) }),
+  z.strictObject({ action: z.literal("removePhoto"), card: id }),
+]);
+export function hrFieldsValid(formId: string, fields: Record<string, string>) {
+  const form = HR_FORMS.find(({ id }) => id === formId);
+  if (!form || Object.keys(fields).length > form.fields.length || JSON.stringify(fields).length > 40_000) return false;
+  return Object.keys(fields).every((key) => form.fields.some(([allowed]) => allowed === key));
+}
+export const HR_PHOTO_MAX = 4 * 1024 * 1024;
+export const HR_JPEG_MAX = 512 * 1024;
+export type HrCard = { id: string; name: string; position: string; department: string };
+export type HrDraft = { form_key: string; fields: Record<string, string>; revision: number; updated_at: string };

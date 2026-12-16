@@ -1,0 +1,219 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Camera, FileText, FolderOpen, UserRound } from "lucide-react";
+import { HR_FORMS } from "@/lib/hr-preview";
+import type { HrCard, HrDraft } from "@/lib/hr-documents";
+import type { Locale } from "@/lib/i18n/core";
+
+const endpoint = "/api/documentation";
+const input = "w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base text-graphite";
+const panel = "rounded-2xl border border-line bg-white p-4 sm:p-6";
+const primary = "rounded-xl bg-graphite px-4 py-2.5 text-sm font-medium text-white hover:bg-graphite-soft disabled:opacity-50";
+const quiet = "rounded-xl border border-line px-3 py-2 text-sm font-medium disabled:opacity-50";
+
+const locales = {
+  uk: { title: "Документація", templates: "Шаблони", documents: "Документи співробітників", owner: "Лише для власника", hint: "Картки, фото та чернетки зберігаються в Continent Control. Це робочі форми, не підписані документи.", open: "Відкрити форму", add: "Створити картку", employee: "Співробітник", name: "ПІБ", position: "Посада", department: "Підрозділ або ресторан", edit: "Редагувати картку", cancel: "Скасувати", saveCard: "Зберегти картку", empty: "Створи картку співробітника, щоб додати фото і заповнити бланки.", photo: "Додати / замінити фото", remove: "Прибрати фото", photoHint: "JPG, PNG, WebP або HEIC, до 4 МБ.", form: "Документ", draft: "Зберегти чернетку", saved: "Збережено", unsaved: "Є незбережені зміни", loading: "Завантаження…", busy: "Збереження…", error: "Не вдалося виконати дію. Спробуй ще раз.", reload: "Оновити дані", conflict: "Чернетку змінили в іншій вкладці. Скопіюй свої зміни й онови сторінку.", photoError: "Не вдалося прочитати фото. Спробуй JPG до 4 МБ.", tooLarge: "Фото завелике. Вибери файл до 4 МБ.", stored: "Чернетка збережена", date: "Оновлено" },
+  ru: { title: "Документация", templates: "Шаблоны", documents: "Документы сотрудников", owner: "Только для владельца", hint: "Карточки, фото и черновики хранятся в Continent Control. Это рабочие формы, не подписанные документы.", open: "Открыть форму", add: "Создать карточку", employee: "Сотрудник", name: "ФИО", position: "Должность", department: "Подразделение или ресторан", edit: "Редактировать карточку", cancel: "Отмена", saveCard: "Сохранить карточку", empty: "Создай карточку сотрудника, чтобы добавить фото и заполнить бланки.", photo: "Добавить / заменить фото", remove: "Убрать фото", photoHint: "JPG, PNG, WebP или HEIC, до 4 МБ.", form: "Документ", draft: "Сохранить черновик", saved: "Сохранено", unsaved: "Есть несохранённые изменения", loading: "Загрузка…", busy: "Сохранение…", error: "Не удалось выполнить действие. Попробуй ещё раз.", reload: "Обновить данные", conflict: "Черновик изменился в другой вкладке. Скопируй свои правки и обнови страницу.", photoError: "Не удалось прочитать фото. Попробуй JPG до 4 МБ.", tooLarge: "Фото слишком большое. Выбери файл до 4 МБ.", stored: "Черновик сохранён", date: "Обновлено" },
+  en: { title: "Documentation", templates: "Templates", documents: "Employee documents", owner: "Owner only", hint: "Cards, photos and drafts are stored in Continent Control. These are editable drafts, not signed documents.", open: "Open form", add: "Create employee card", employee: "Employee", name: "Full name", position: "Position", department: "Department or restaurant", edit: "Edit card", cancel: "Cancel", saveCard: "Save card", empty: "Create an employee card to add a photo and fill out a form.", photo: "Add / replace photo", remove: "Remove photo", photoHint: "JPG, PNG, WebP or HEIC, up to 4 MB.", form: "Document", draft: "Save draft", saved: "Saved", unsaved: "Unsaved edits", loading: "Loading…", busy: "Saving…", error: "Something went wrong. Please try again.", reload: "Reload data", conflict: "This draft changed in another tab. Copy your edits and refresh.", photoError: "Unable to read the photo. Try a JPG under 4 MB.", tooLarge: "Choose an image up to 4 MB.", stored: "Draft saved", date: "Updated" },
+} as const;
+
+type CardInfo = { drafts: HrDraft[]; hasPhoto: boolean };
+type Person = Pick<HrCard, "name" | "position" | "department">;
+type Fields = Record<string, string>;
+const blank: Person = { name: "", position: "", department: "" };
+
+class HrRequestError extends Error {}
+async function call<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, { cache: "no-store", credentials: "same-origin", ...options });
+  const body = await res.json();
+  if (!res.ok) throw new HrRequestError(body.error ?? "hr_storage_error");
+  return body as T;
+}
+const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+export function HrDocuments({ locale }: { locale: Locale }) {
+  const t = locales[locale] ?? locales.uk;
+  const [tab, setTab] = useState<"templates" | "documents">("templates");
+  const [cards, setCards] = useState<HrCard[]>([]);
+  const [selected, setSelected] = useState("");
+  const [cardLoads, setCardLoads] = useState(0);
+  const [detailLoads, setDetailLoads] = useState(0);
+  const [listLoaded, setListLoaded] = useState(false);
+  const [detail, setDetail] = useState<(CardInfo & { id: string }) | null>(null);
+  const [cardEditor, setCardEditor] = useState<"create" | "edit" | null>(null);
+  const [person, setPerson] = useState<Person>(blank);
+  const [formId, setFormId] = useState(HR_FORMS[0].id);
+  const [local, setLocal] = useState<Record<string, Fields>>({});
+  const [status, setStatus] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [photoStamp, setPhotoStamp] = useState(0);
+  const photoPicker = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    call<{ cards: HrCard[] }>(endpoint, { signal: controller.signal }).then((out) => {
+      if (controller.signal.aborted) return;
+      setCards(out.cards);
+      setSelected((prior) => out.cards.some((card) => card.id === prior) ? prior : out.cards[0]?.id ?? "");
+      setListLoaded(true);
+    }).catch(() => { if (!controller.signal.aborted) { setStatus(t.error); setFailed(true); } });
+    return () => controller.abort();
+  }, [cardLoads, t.error]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    call<CardInfo>(`${endpoint}?card=${selected}`, { signal: controller.signal }).then((out) => {
+      if (!controller.signal.aborted) setDetail({ ...out, id: selected });
+    }).catch(() => { if (!controller.signal.aborted) { setStatus(t.error); setFailed(true); } });
+    return () => controller.abort();
+  }, [selected, detailLoads, t.error]);
+
+  const card = cards.find((item) => item.id === selected);
+  const info = detail?.id === selected ? detail : null;
+  const form = HR_FORMS.find(({ id }) => id === formId) ?? HR_FORMS[0];
+  const key = `${selected}:${form.id}`;
+  const saved = info?.drafts.find((doc) => doc.form_key === form.id);
+  const values = local[key] ?? saved?.fields ?? { name: card?.name ?? "", position: card?.position ?? "", department: card?.department ?? "" };
+  function clearStatus() { setStatus(""); setFailed(false); }
+  async function mutate(fn: () => Promise<void>, success: string) {
+    if (busy) return;
+    setBusy(true); clearStatus();
+    try { await fn(); setStatus(success); }
+    catch (err) {
+      const code = err instanceof HrRequestError ? err.message : "";
+      setFailed(true);
+      setStatus(code === "hr_conflict" ? t.conflict : code === "hr_photo_too_large" ? t.tooLarge : code === "hr_invalid_photo" ? t.photoError : t.error);
+    } finally { setBusy(false); }
+  }
+  function openEditor(mode: "create" | "edit") {
+    setTab("documents"); clearStatus(); setCardEditor(mode);
+    setPerson(mode === "edit" && card ? { name: card.name, position: card.position, department: card.department } : blank);
+  }
+  function saveCard(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const command = cardEditor === "edit" ? { action: "edit", card: selected, ...person } : { action: "create", ...person };
+    void mutate(async () => {
+      const result = await post<{ card: HrCard }>(command);
+      setCards((old) => [...old.filter(({ id }) => id !== result.card.id), result.card]
+        .sort((a, b) => a.name.localeCompare(b.name, "uk")));
+      setSelected(result.card.id); setCardEditor(null);
+    }, t.saved);
+  }
+  function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!card || !info) return;
+    const fields = Object.fromEntries(form.fields.map(([field]) => [field, values[field] ?? ""]));
+    void mutate(async () => {
+      const result = await post<{ draft: HrDraft }>({ action: "draft", card: card.id,
+        form: form.id, revision: saved?.revision ?? 0, fields });
+      setDetail((old) => old?.id === card.id ? { ...old, drafts: [...old.drafts.filter((doc) => doc.form_key !== form.id), result.draft] } : old);
+      setLocal((old) => { const next = { ...old }; delete next[key]; return next; });
+    }, t.stored);
+  }
+  function changePhoto(file?: File) {
+    if (!card || !info || !file) return;
+    if (file.size > 4 * 1024 * 1024) { setFailed(true); setStatus(t.tooLarge); return; }
+    const body = new FormData(); body.set("card", card.id); body.set("photo", file);
+    void mutate(async () => {
+      await call(endpoint, { method: "POST", body });
+      setDetail((old) => old?.id === card.id ? { ...old, hasPhoto: true } : old);
+      setPhotoStamp(Date.now());
+    }, t.saved);
+  }
+  function removePhoto() {
+    if (!card || !info) return;
+    void mutate(async () => {
+      await post({ action: "removePhoto", card: card.id });
+      setDetail((old) => old?.id === card.id ? { ...old, hasPhoto: false } : old);
+    }, t.saved);
+  }
+
+  return <div className="mx-auto max-w-5xl space-y-5">
+    <header>
+      <span className="inline-flex items-center gap-2 rounded-full bg-canvas px-3 py-1 text-xs font-semibold"><FolderOpen className="size-4" />{t.owner}</span>
+      <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{t.title}</h1>
+      <p className="mt-2 text-sm text-muted">{t.hint}</p>
+    </header>
+    <div className="grid grid-cols-2 gap-2 rounded-2xl bg-canvas p-1.5" aria-label={t.title}>
+      {(["templates", "documents"] as const).map((value) => <button type="button" key={value}
+        aria-pressed={tab === value} disabled={busy} onClick={() => { setTab(value); clearStatus(); }}
+        className={`rounded-xl px-2 py-2.5 text-sm font-medium ${tab === value ? "bg-white shadow-sm" : "text-muted"}`}>{t[value]}</button>)}
+    </div>
+    {tab === "templates" ? <ul className="grid gap-3 sm:grid-cols-2">
+      {HR_FORMS.map((item) => <li className={`${panel} flex flex-col items-start justify-between gap-3`} key={item.id}>
+        <h2 className="flex gap-2 font-semibold"><FileText className="size-5 shrink-0 text-muted" />{item.title}</h2>
+        <button type="button" className={quiet} onClick={() => { setFormId(item.id); setTab("documents"); clearStatus(); }}>{t.open}</button>
+      </li>)}
+    </ul> : <>
+      <section className={`${panel} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {card ? <label className="min-w-0 flex-1 space-y-1 text-sm font-medium"><span>{t.employee}</span>
+            <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setCardEditor(null); clearStatus(); }}>
+              {cards.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.department ? ` · ${entry.department}` : ""}</option>)}
+            </select></label> : <p className="text-sm text-muted">{listLoaded ? t.empty : t.loading}</p>}
+          <button type="button" disabled={busy || !listLoaded} className={primary} onClick={() => openEditor("create")}>{t.add}</button>
+        </div>
+        {cardEditor ? <form onSubmit={saveCard} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(["name", "position", "department"] as const).map((field) => <label key={field} className="space-y-1 text-sm font-medium">
+              <span>{t[field]}</span>
+              <input className={input} disabled={busy} value={person[field]} required={field === "name"} minLength={field === "name" ? 2 : undefined}
+                maxLength={field === "name" ? 200 : 150} onChange={(e) => setPerson((old) => ({ ...old, [field]: e.target.value }))} />
+            </label>)}
+          </div>
+          <div className="flex gap-2"><button disabled={busy} className={primary}>{t.saveCard}</button>
+            <button type="button" disabled={busy} className={quiet} onClick={() => setCardEditor(null)}>{t.cancel}</button></div>
+        </form> : card && <div className="flex items-center gap-4">
+          <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-canvas text-muted">
+            {info?.hasPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`${endpoint}?photo=${card.id}&v=${photoStamp}`} alt={card.name} className="size-full object-cover" />
+            ) : <UserRound className="size-10" />}
+          </div>
+          <div className="space-y-2">
+            <input ref={photoPicker} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+              onChange={(e) => { changePhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <button type="button" disabled={!info || busy} onClick={() => photoPicker.current?.click()} className="flex items-center gap-2 text-sm font-semibold disabled:opacity-50"><Camera className="size-4" />{t.photo}</button>
+            <p className="text-xs text-muted">{t.photoHint}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={quiet} disabled={busy} onClick={() => openEditor("edit")}>{t.edit}</button>
+              {info?.hasPhoto && <button type="button" className={quiet} disabled={busy} onClick={removePhoto}>{t.remove}</button>}
+            </div>
+          </div>
+        </div>}
+      </section>
+      {card && info && !cardEditor && <form className={`${panel} space-y-4`} onSubmit={saveDraft}>
+        <label className="block space-y-1 text-sm font-medium"><span>{t.form}</span>
+          <select className={input} value={formId} disabled={busy} onChange={(e) => { setFormId(e.target.value); clearStatus(); }}>
+            {HR_FORMS.map((item) => <option key={item.id} value={item.id}>{item.title}{info.drafts.some((d) => d.form_key === item.id) ? " ✓" : ""}</option>)}
+          </select>
+        </label>
+        <h2 className="text-lg font-semibold">{form.title}</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {form.fields.map(([field, label, kind]) => {
+            const options = { disabled: busy, className: input, value: values[field] ?? "", maxLength: kind === "area" ? 2500 : 300 };
+            const change = (value: string) => { setLocal((old) => ({ ...old, [key]: { ...values, [field]: value } })); clearStatus(); };
+            return <label className={`block space-y-1 text-sm font-medium ${kind === "area" ? "sm:col-span-2" : ""}`} key={field}>
+              <span>{label}</span>
+              {kind === "area" ? <textarea {...options} rows={3} onChange={(e) => change(e.target.value)} />
+                : <input {...options} type={kind === "date" ? "date" : "text"} onChange={(e) => change(e.target.value)} />}
+            </label>;
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className={primary} disabled={busy}>{t.draft}</button>
+          <span className="text-sm text-muted">{local[key] ? t.unsaved : saved ? `${t.date}: ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv" }).format(new Date(saved.updated_at))}` : ""}</span>
+        </div>
+      </form>}
+      <div role={failed ? "alert" : "status"} className="flex flex-wrap items-center gap-3 text-sm">
+        <span>{busy ? t.busy : status}</span>
+        {failed && !busy && status !== t.conflict && <button type="button" className={quiet} onClick={() => { clearStatus(); setCardLoads((n) => n + 1); setDetailLoads((n) => n + 1); }}>{t.reload}</button>}
+      </div>
+    </>}
+  </div>;
+}
