@@ -1,0 +1,113 @@
+import { normalizeHrPhoto } from "@/lib/hr-photo.server";
+import { z } from "zod";
+import { ApiError, apiRoute, parseJson } from "@/lib/api";
+import { createClient } from "@/lib/supabase/server";
+import { HR_PHOTO_MAX, hrCommand, hrFieldsValid } from "@/lib/hr-documents";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+const guard = { capability: "viewHrPreview" } as const;
+const columns = "id,name,position,department";
+const draftColumns = "form_key,fields,revision,updated_at";
+const privateImageHeaders = {
+  "Cache-Control": "private, no-store, max-age=0",
+  "Content-Type": "image/jpeg",
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+function fail(error: { code?: string } | null): void {
+  if (error) {
+    if (error.code === "42501") throw new ApiError(403, "forbidden");
+    if (error.code === "23503") throw new ApiError(404, "hr_card_not_found");
+    throw new ApiError(500, "hr_storage_error");
+  }
+}
+function cardId(value: unknown) {
+  const id = z.string().uuid().safeParse(value);
+  if (!id.success) throw new ApiError(422, "invalid_card");
+  return id.data;
+}
+
+export const GET = apiRoute(guard, async (req, { session }) => {
+  if (session.isDemoOrg) throw new ApiError(403, "forbidden");
+  const db = await createClient();
+  const org = session.organizationId;
+  const q = req.nextUrl.searchParams;
+  if (q.has("photo")) {
+    const { data, error } = await db.from("hr_employee_photos").select("jpeg").eq("organization_id", org)
+      .eq("card_id", cardId(q.get("photo"))).maybeSingle();
+    fail(error);
+    if (!data || typeof data.jpeg !== "string" || !/^\\x[\da-f]+$/i.test(data.jpeg)) {
+      return new Response(null, { status: 404, headers: privateImageHeaders });
+    }
+    const jpeg = Buffer.from(data.jpeg.slice(2), "hex");
+    return new Response(new Uint8Array(jpeg), { headers: privateImageHeaders });
+  }
+  if (q.has("card")) {
+    const id = cardId(q.get("card"));
+    const [card, drafts, photo] = await Promise.all([
+      db.from("hr_employee_cards").select("id").eq("organization_id", org).eq("id", id).maybeSingle(),
+      db.from("hr_document_drafts").select(draftColumns).eq("organization_id", org).eq("card_id", id),
+      db.from("hr_employee_photos").select("card_id").eq("organization_id", org).eq("card_id", id).maybeSingle(),
+    ]);
+    for (const result of [card, drafts, photo]) fail(result.error);
+    if (!card.data) throw new ApiError(404, "hr_card_not_found");
+    return { drafts: drafts.data ?? [], hasPhoto: Boolean(photo.data) };
+  }
+  const { data, error } = await db.from("hr_employee_cards").select(columns).eq("organization_id", org)
+    .order("name").order("id").range(0, 999);
+  fail(error);
+  return { cards: data ?? [] };
+});
+
+export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80, windowSec: 300 } }, async (req, { session }) => {
+  if (session.isDemoOrg) throw new ApiError(403, "forbidden");
+  const db = await createClient();
+  const org = session.organizationId;
+  if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
+    const length = Number(req.headers.get("content-length") || 0);
+    if (length > HR_PHOTO_MAX + 32 * 1024) throw new ApiError(413, "hr_photo_too_large");
+    const form = await req.formData().catch(() => { throw new ApiError(422, "hr_invalid_photo"); });
+    const id = cardId(form.get("card"));
+    const file = form.get("photo");
+    if (!(file instanceof File) || !file.size) throw new ApiError(422, "hr_invalid_photo");
+    if (file.size > HR_PHOTO_MAX) throw new ApiError(413, "hr_photo_too_large");
+    let jpeg: Buffer;
+    try {
+      jpeg = await normalizeHrPhoto(Buffer.from(await file.arrayBuffer()));
+    } catch {
+      throw new ApiError(422, "hr_invalid_photo");
+    }
+    const { error } = await db.from("hr_employee_photos").upsert({
+      organization_id: org, card_id: id, jpeg: "\\x" + jpeg.toString("hex"),
+    }, { onConflict: "organization_id,card_id" });
+    fail(error);
+    return { ok: true };
+  }
+  const body = await parseJson(req, hrCommand);
+  if (body.action === "create" || body.action === "edit") {
+    const values = { name: body.name, position: body.position, department: body.department };
+    const op = body.action === "create"
+      ? db.from("hr_employee_cards").insert({ ...values, organization_id: org })
+      : db.from("hr_employee_cards").update(values).eq("organization_id", org).eq("id", body.card);
+    const { data, error } = await op.select(columns).maybeSingle();
+    fail(error);
+    if (!data) throw new ApiError(404, "hr_card_not_found");
+    return { card: data };
+  }
+  if (body.action === "removePhoto") {
+    const { error } = await db.from("hr_employee_photos").delete().eq("organization_id", org).eq("card_id", body.card);
+    fail(error);
+    return { ok: true };
+  }
+  if (!hrFieldsValid(body.form, body.fields)) throw new ApiError(422, "hr_invalid_fields");
+  const op = body.revision === 0
+    ? db.from("hr_document_drafts").insert({ organization_id: org, card_id: body.card, form_key: body.form, fields: body.fields })
+    : db.from("hr_document_drafts").update({ fields: body.fields, revision: body.revision + 1 })
+      .eq("organization_id", org).eq("card_id", body.card).eq("form_key", body.form).eq("revision", body.revision);
+  const { data, error } = await op.select(draftColumns).maybeSingle();
+  if (error?.code === "23505") throw new ApiError(409, "hr_conflict");
+  fail(error);
+  if (!data) throw new ApiError(409, "hr_conflict");
+  return { draft: data };
+});

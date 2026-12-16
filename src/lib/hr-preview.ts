@@ -17,7 +17,8 @@ const representatives = [
 ] as const satisfies readonly Field[];
 const requisites = [
   ["companyCode", "Код ЄДРПОУ"], ["companyAddress", "Юридична адреса"],
-  ["officeAddress", "Фактична адреса"], ["companyBank", "Банківські реквізити"],
+  ["officeAddress", "Фактична адреса"], ["companyBank", "Рахунок / IBAN і назва банку"],
+  ["companyMfo", "МФО банку"], ["companyTax", "Індивідуальний податковий номер роботодавця"],
 ] as const satisfies readonly Field[];
 
 export const HR_FORMS: readonly { id: string; title: string; fields: readonly Field[] }[] = [
@@ -27,21 +28,26 @@ export const HR_FORMS: readonly { id: string; title: string; fields: readonly Fi
     ["primaryDate", "Дата первинного інструктажу", "date"],
     ["primaryInstructor", "Хто проводив інструктаж на робочому місці (ПІБ, посада)"],
     ["instructions", "Інструкції та номери примірників", "area"],
-    ["issued", "Дата видачі інструкції", "date"], ["shifts", "Кількість змін стажування"],
+    ["issued", "Дата видачі інструкції", "date"], ["copyNumber", "Номер врахованого примірника"], ["shifts", "Кількість змін стажування"],
     ["trainingFrom", "Початок стажування", "date"], ["trainingTo", "Кінець стажування", "date"],
-    ["admitted", "Дата допуску до самостійної роботи", "date"], ["approvers", "Відповідальні за допуск", "area"],
+    ["trainingAssessment", "Дата завершення / перевірки стажування", "date"],
+    ["admitted", "Дата допуску до самостійної роботи", "date"], ["approvers", "Хто дозволив допуск (керівник підрозділу і відділ кадрів)", "area"],
   ]},
   { id: "employee-consent", title: "Згода працівника", fields: [person, ...identity, tax, address, employer, position, signed] },
   { id: "nda", title: "Зобов’язання про нерозголошення комерційної таємниці", fields: [
     person, ...identity, employer, position, ["city", "Місто"], signed, ["copyDate", "Дата отримання примірника", "date"],
+    ["copyRecipient", "Хто отримав примірник"], ["attachmentDate", "Дата ознайомлення з додатком", "date"],
   ] },
   { id: "employment", title: "Трудовий договір", fields: [
     ["number", "Номер договору"], ["city", "Місто"], signed, ...representatives, person, ...identity, tax, address,
     department, position, ["qualification", "Кваліфікація / розряд"], ["from", "Дата початку роботи", "date"],
     ["period", "Строк договору"], ["probation", "Строк випробування"],
-    ["schedule", "Режим і тривалість робочого часу", "area"], ["salary", "Оклад / погодинна ставка"],
+    ["duties", "Конкретні обов’язки працівника та вимоги до роботи", "area"],
+    ["workplace", "Заходи роботодавця з організації робочого місця та підготовки", "area"],
+    ["schedule", "Режим і тривалість робочого часу", "area"], ["salary", "Місячний оклад"], ["hourlyRate", "Погодинна ставка"],
     ["extraPay", "Доплати, надбавки та премії", "area"], ["leave", "Тривалість і умови відпустки", "area"],
-    ["conditions", "Умови роботи, пільги і компенсації", "area"], ["extra", "Додаткові умови", "area"], ...requisites,
+    ["conditions", "Умови роботи, пільги і компенсації", "area"], ["effectiveDate", "Дата набрання чинності", "date"],
+    ["renewal", "Порядок продовження чи перегляду договору", "area"], ["extra", "Додаткові умови", "area"], ...requisites,
   ] },
   { id: "data-consent", title: "Згода на обробку персональних даних", fields: [
     person, born, ...identity, employer, signed,
@@ -49,17 +55,20 @@ export const HR_FORMS: readonly { id: string; title: string; fields: readonly Fi
   { id: "liability", title: "Договір про матеріальну відповідальність", fields: [
     ["number", "Номер договору"], ["city", "Місто"], signed, ...representatives, person, ...identity,
     position, department, ...requisites, tax, address,
+    ["annexWorkplace", "Додаток: місце роботи матеріально відповідальної особи", "area"], ["annexDate", "Додаток: дата згоди", "date"],
   ] },
   { id: "p2", title: "П-2 · Особова картка працівника", fields: [
-    signed, ["personnel", "Табельний номер"], tax, ["sex", "Стать"], ["employmentType", "Вид роботи (основна / сумісництво)"],
-    person, born, ["citizenship", "Громадянство"], ["education", "Освіта (заклад, диплом, рік, спеціальність)", "area"],
+    signed, ["companyCode", "Код ЄДРПОУ"], ["personnel", "Табельний номер"], tax, ["sex", "Стать"], ["employmentType", "Вид роботи (основна / сумісництво)"],
+    person, born, ["citizenship", "Громадянство"], ["education", "Освіта (рівень, заклад, диплом, рік, спеціальність, кваліфікація, форма навчання)", "area"],
     ["postgrad", "Післядипломна підготовка", "area"], ["previousJob", "Останнє місце роботи та посада"],
     ["experience", "Стаж роботи: дата, дні, місяці та роки"], ["specialExperience", "Стаж, що дає право на надбавку"],
     ["dismissal", "Дата, причина та підстава звільнення", "area"], ["pension", "Пенсія, пільги (за наявності)"],
     ["family", "Родинний стан і склад сім’ї", "area"], address, ["registeredAddress", "Адреса за реєстрацією"],
     ...identity, ["phone", "Телефон"], ["military", "Відомості про військовий облік", "area"],
-    ["training", "Професійна освіта на виробництві", "area"], ["appointments", "Призначення і переведення", "area"],
-    ["leave", "Відпустки", "area"], ["extra", "Додаткові відомості", "area"],
+    ["training", "Професійна освіта: дата, підрозділ, період, вид і форма навчання, документ", "area"],
+    ["appointments", "Призначення і переведення: дата, підрозділ, професія і код, оклад, наказ", "area"],
+    ["leave", "Відпустки: вид, період, початок і кінець, номер наказу", "area"],
+    ["hrOfficer", "Працівник кадрової служби: ПІБ та посада"], ["ackDate", "Дата ознайомлення працівника", "date"], ["extra", "Додаткові відомості", "area"],
   ] },
 ];
 
