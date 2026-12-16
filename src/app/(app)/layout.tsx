@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.id).is("read_at", null);
   return (
     <AppShell
-      nav={navForRole(session.role).map(({ key, href, mobile }) => ({ key, href, mobile }))}
+      nav={navForRole(session.role).filter((item) => !session.isDemoOrg || item.key !== "documentation").map(({ key, href, mobile }) => ({ key, href, mobile }))}
       user={{ name: session.fullName, role: session.role, org: session.organizationName }}
       unread={count ?? 0}
       isDemo={session.isDemoOrg}

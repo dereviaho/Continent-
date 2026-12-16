@@ -10,6 +10,7 @@ export const CAPABILITIES = {
   viewAllRestaurants: ORG_WIDE,
   manageRestaurants: OWNER,
   manageEmployees: OWNER,
+  viewHrPreview: OWNER,
   viewAudit: OWNER,
   manageSettings: OWNER,
   manageSuppliers: ORG_WIDE,
@@ -36,7 +37,7 @@ export function can(role: Role | null | undefined, capability: Capability): bool
 
 export type NavKey =
   | "dashboard" | "invoices" | "restaurants" | "products" | "suppliers"
-  | "analytics" | "finance" | "notifications" | "employees" | "settings";
+  | "analytics" | "finance" | "notifications" | "employees" | "settings" | "documentation";
 
 export const NAV: { key: NavKey; href: string; capability: Capability | null; mobile: boolean }[] = [
   { key: "dashboard", href: "/", capability: null, mobile: true },
@@ -48,6 +49,7 @@ export const NAV: { key: NavKey; href: string; capability: Capability | null; mo
   { key: "finance", href: "/finance", capability: "viewFinance", mobile: true },
   { key: "notifications", href: "/notifications", capability: "viewNotifications", mobile: true },
   { key: "employees", href: "/employees", capability: "manageEmployees", mobile: false },
+  { key: "documentation", href: "/documentation", capability: "viewHrPreview", mobile: false },
   { key: "settings", href: "/settings", capability: null, mobile: false },
 ];
 

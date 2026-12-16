@@ -1,4 +1,4 @@
-import { Bell, Building2, FileText, Home, LineChart, Package, Settings, Truck, Users, Wallet } from "lucide-react";
+import { Bell, Building2, FileText, FolderOpen, Home, LineChart, Package, Settings, Truck, Users, Wallet } from "lucide-react";
 import type { NavKey } from "@/lib/permissions";
 
 export const NAV_ICONS: Record<NavKey, React.ComponentType<{ className?: string }>> = {
@@ -11,5 +11,6 @@ export const NAV_ICONS: Record<NavKey, React.ComponentType<{ className?: string 
   finance: Wallet,
   notifications: Bell,
   employees: Users,
+  documentation: FolderOpen,
   settings: Settings,
 };

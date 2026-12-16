@@ -79,6 +79,7 @@ export const messages = {
   "nav.finance": ["Фінанси", "Финансы", "Finance"],
   "nav.notifications": ["Сповіщення", "Уведомления", "Notifications"],
   "nav.employees": ["Співробітники", "Сотрудники", "Employees"],
+  "nav.documentation": ["Документація", "Документация", "Documentation"],
   "nav.settings": ["Налаштування", "Настройки", "Settings"],
 
   // Ролі
