@@ -6,7 +6,7 @@ describe("ролі та права", () => {
     for (const c of ["manageEmployees", "viewAudit", "manageRestaurants", "managePayments", "exportData", "editConfirmedInvoices"] as const) {
       expect(can("owner", c)).toBe(true);
     }
-    expect(navForRole("owner")).toHaveLength(10);
+    expect(navForRole("owner")).toHaveLength(11);
   });
   it("бухгалтер: фінанси й довідники, але не співробітники та журнал", () => {
     expect(can("accountant", "managePayments")).toBe(true);
