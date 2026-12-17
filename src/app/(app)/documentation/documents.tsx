@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Camera, FileText, FolderOpen, UserRound } from "lucide-react";
 import { HR_FORMS } from "@/lib/hr-preview";
-import type { HrCard, HrDraft } from "@/lib/hr-documents";
+import { hrWorkplace, type HrCard, type HrDraft, type HrRestaurant } from "@/lib/hr-documents";
 import type { Locale } from "@/lib/i18n/core";
 
 const endpoint = "/api/documentation";
@@ -13,9 +13,9 @@ const primary = "rounded-xl bg-graphite px-4 py-2.5 text-sm font-medium text-whi
 const quiet = "rounded-xl border border-line px-3 py-2 text-sm font-medium disabled:opacity-50";
 
 const locales = {
-  uk: { title: "Документація", templates: "Шаблони", documents: "Документи співробітників", owner: "Лише для власника", hint: "Картки, фото та чернетки зберігаються в Continent Control. Це робочі форми, не підписані документи.", open: "Відкрити форму", add: "Створити картку", employee: "Співробітник", name: "ПІБ", position: "Посада", department: "Підрозділ або ресторан", edit: "Редагувати картку", cancel: "Скасувати", saveCard: "Зберегти картку", empty: "Створи картку співробітника, щоб додати фото і заповнити бланки.", photo: "Додати / замінити фото", remove: "Прибрати фото", photoHint: "JPG, PNG, WebP або HEIC, до 4 МБ.", form: "Документ", draft: "Зберегти чернетку", saved: "Збережено", unsaved: "Є незбережені зміни", loading: "Завантаження…", busy: "Збереження…", error: "Не вдалося виконати дію. Спробуй ще раз.", reload: "Оновити дані", conflict: "Чернетку змінили в іншій вкладці. Скопіюй свої зміни й онови сторінку.", photoError: "Не вдалося прочитати фото. Спробуй JPG до 4 МБ.", tooLarge: "Фото завелике. Вибери файл до 4 МБ.", stored: "Чернетка збережена", date: "Оновлено" },
-  ru: { title: "Документация", templates: "Шаблоны", documents: "Документы сотрудников", owner: "Только для владельца", hint: "Карточки, фото и черновики хранятся в Continent Control. Это рабочие формы, не подписанные документы.", open: "Открыть форму", add: "Создать карточку", employee: "Сотрудник", name: "ФИО", position: "Должность", department: "Подразделение или ресторан", edit: "Редактировать карточку", cancel: "Отмена", saveCard: "Сохранить карточку", empty: "Создай карточку сотрудника, чтобы добавить фото и заполнить бланки.", photo: "Добавить / заменить фото", remove: "Убрать фото", photoHint: "JPG, PNG, WebP или HEIC, до 4 МБ.", form: "Документ", draft: "Сохранить черновик", saved: "Сохранено", unsaved: "Есть несохранённые изменения", loading: "Загрузка…", busy: "Сохранение…", error: "Не удалось выполнить действие. Попробуй ещё раз.", reload: "Обновить данные", conflict: "Черновик изменился в другой вкладке. Скопируй свои правки и обнови страницу.", photoError: "Не удалось прочитать фото. Попробуй JPG до 4 МБ.", tooLarge: "Фото слишком большое. Выбери файл до 4 МБ.", stored: "Черновик сохранён", date: "Обновлено" },
-  en: { title: "Documentation", templates: "Templates", documents: "Employee documents", owner: "Owner only", hint: "Cards, photos and drafts are stored in Continent Control. These are editable drafts, not signed documents.", open: "Open form", add: "Create employee card", employee: "Employee", name: "Full name", position: "Position", department: "Department or restaurant", edit: "Edit card", cancel: "Cancel", saveCard: "Save card", empty: "Create an employee card to add a photo and fill out a form.", photo: "Add / replace photo", remove: "Remove photo", photoHint: "JPG, PNG, WebP or HEIC, up to 4 MB.", form: "Document", draft: "Save draft", saved: "Saved", unsaved: "Unsaved edits", loading: "Loading…", busy: "Saving…", error: "Something went wrong. Please try again.", reload: "Reload data", conflict: "This draft changed in another tab. Copy your edits and refresh.", photoError: "Unable to read the photo. Try a JPG under 4 MB.", tooLarge: "Choose an image up to 4 MB.", stored: "Draft saved", date: "Updated" },
+  uk: { title: "Документація", templates: "Шаблони", documents: "Документи співробітників", owner: "Лише для власника", hint: "Картки, фото та чернетки зберігаються в Continent Control. Це робочі форми, не підписані документи.", open: "Відкрити форму", add: "Створити картку", employee: "Співробітник", name: "ПІБ", position: "Посада", department: "Підрозділ", edit: "Редагувати картку", cancel: "Скасувати", saveCard: "Зберегти картку", empty: "Створи картку співробітника, щоб додати фото і заповнити бланки.", photo: "Додати / замінити фото", remove: "Прибрати фото", photoHint: "JPG, PNG, WebP або HEIC, до 4 МБ.", form: "Документ", draft: "Зберегти чернетку", saved: "Збережено", unsaved: "Є незбережені зміни", loading: "Завантаження…", busy: "Збереження…", error: "Не вдалося виконати дію. Спробуй ще раз.", reload: "Оновити дані", conflict: "Чернетку змінили в іншій вкладці. Скопіюй свої зміни й онови сторінку.", photoError: "Не вдалося прочитати фото. Спробуй JPG до 4 МБ.", tooLarge: "Фото завелике. Вибери файл до 4 МБ.", stored: "Чернетка збережена", date: "Оновлено" },
+  ru: { title: "Документация", templates: "Шаблоны", documents: "Документы сотрудников", owner: "Только для владельца", hint: "Карточки, фото и черновики хранятся в Continent Control. Это рабочие формы, не подписанные документы.", open: "Открыть форму", add: "Создать карточку", employee: "Сотрудник", name: "ФИО", position: "Должность", department: "Подразделение", edit: "Редактировать карточку", cancel: "Отмена", saveCard: "Сохранить карточку", empty: "Создай карточку сотрудника, чтобы добавить фото и заполнить бланки.", photo: "Добавить / заменить фото", remove: "Убрать фото", photoHint: "JPG, PNG, WebP или HEIC, до 4 МБ.", form: "Документ", draft: "Сохранить черновик", saved: "Сохранено", unsaved: "Есть несохранённые изменения", loading: "Загрузка…", busy: "Сохранение…", error: "Не удалось выполнить действие. Попробуй ещё раз.", reload: "Обновить данные", conflict: "Черновик изменился в другой вкладке. Скопируй свои правки и обнови страницу.", photoError: "Не удалось прочитать фото. Попробуй JPG до 4 МБ.", tooLarge: "Фото слишком большое. Выбери файл до 4 МБ.", stored: "Черновик сохранён", date: "Обновлено" },
+  en: { title: "Documentation", templates: "Templates", documents: "Employee documents", owner: "Owner only", hint: "Cards, photos and drafts are stored in Continent Control. These are editable drafts, not signed documents.", open: "Open form", add: "Create employee card", employee: "Employee", name: "Full name", position: "Position", department: "Department", edit: "Edit card", cancel: "Cancel", saveCard: "Save card", empty: "Create an employee card to add a photo and fill out a form.", photo: "Add / replace photo", remove: "Remove photo", photoHint: "JPG, PNG, WebP or HEIC, up to 4 MB.", form: "Document", draft: "Save draft", saved: "Saved", unsaved: "Unsaved edits", loading: "Loading…", busy: "Saving…", error: "Something went wrong. Please try again.", reload: "Reload data", conflict: "This draft changed in another tab. Copy your edits and refresh.", photoError: "Unable to read the photo. Try a JPG under 4 MB.", tooLarge: "Choose an image up to 4 MB.", stored: "Draft saved", date: "Updated" },
 } as const;
 
 const filesText = {
@@ -28,9 +28,14 @@ const filesText = {
 } as const;
 
 type CardInfo = { drafts: HrDraft[]; hasPhoto: boolean };
-type Person = Pick<HrCard, "name" | "position" | "department">;
+type Person = Pick<HrCard, "name" | "position" | "department"> & { workplace: string };
 type Fields = Record<string, string>;
-const blank: Person = { name: "", position: "", department: "" };
+const blank: Person = { name: "", position: "", department: "", workplace: "" };
+const workplaceText = {
+  uk: { label: "Місце роботи", accounting: "Бухгалтерія", none: "Не призначено", all: "Усі місця роботи", noMatches: "Тут ще немає співробітників." },
+  ru: { label: "Место работы", accounting: "Бухгалтерия", none: "Не назначено", all: "Все места работы", noMatches: "Здесь пока нет сотрудников." },
+  en: { label: "Workplace", accounting: "Accounting", none: "Not assigned", all: "All workplaces", noMatches: "No employees in this workplace." },
+} as const;
 
 class HrRequestError extends Error {}
 async function call<T>(url: string, options?: RequestInit): Promise<T> {
@@ -46,8 +51,11 @@ const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
 export function HrDocuments({ locale }: { locale: Locale }) {
   const t = locales[locale] ?? locales.uk;
   const ft = filesText[locale] ?? filesText.uk;
+  const wt = workplaceText[locale] ?? workplaceText.uk;
   const [tab, setTab] = useState<"templates" | "documents">("templates");
   const [cards, setCards] = useState<HrCard[]>([]);
+  const [restaurants, setRestaurants] = useState<HrRestaurant[]>([]);
+  const [workplaceFilter, setWorkplaceFilter] = useState("all");
   const [selected, setSelected] = useState("");
   const [cardLoads, setCardLoads] = useState(0);
   const [detailLoads, setDetailLoads] = useState(0);
@@ -67,9 +75,10 @@ export function HrDocuments({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    call<{ cards: HrCard[] }>(endpoint, { signal: controller.signal }).then((out) => {
+    call<{ cards: HrCard[]; restaurants: HrRestaurant[] }>(endpoint, { signal: controller.signal }).then((out) => {
       if (controller.signal.aborted) return;
       setCards(out.cards);
+      setRestaurants(out.restaurants ?? []);
       setSelected((prior) => out.cards.some((card) => card.id === prior) ? prior : out.cards[0]?.id ?? "");
       setListLoaded(true);
     }).catch(() => { if (!controller.signal.aborted) { setStatus(t.error); setFailed(true); } });
@@ -85,12 +94,21 @@ export function HrDocuments({ locale }: { locale: Locale }) {
     return () => controller.abort();
   }, [selected, detailLoads, t.error]);
 
-  const card = cards.find((item) => item.id === selected);
+  const visibleCards = cards.filter((item) => workplaceFilter === "all" || hrWorkplace(item) === workplaceFilter);
+  const card = visibleCards.find((item) => item.id === selected);
+  const workplaceName = (option: string) => option === "accounting" ? wt.accounting : restaurants.find(({ id }) => id === option)?.name ?? wt.none;
+  function filterBy(option: string) {
+    setWorkplaceFilter(option);
+    if (!cards.some((item) => item.id === selected && (option === "all" || hrWorkplace(item) === option))) {
+      setSelected(cards.find((item) => option === "all" || hrWorkplace(item) === option)?.id ?? "");
+    }
+    setCardEditor(null); setConfirmDelete(false); clearStatus();
+  }
   const info = detail?.id === selected ? detail : null;
   const form = HR_FORMS.find(({ id }) => id === formId) ?? HR_FORMS[0];
   const key = `${selected}:${form.id}`;
   const saved = info?.drafts.find((doc) => doc.form_key === form.id);
-  const values = local[key] ?? saved?.fields ?? { name: card?.name ?? "", position: card?.position ?? "", department: card?.department ?? "" };
+  const values = local[key] ?? saved?.fields ?? { name: card?.name ?? "", position: card?.position ?? "", department: card?.department || (card && hrWorkplace(card) ? workplaceName(hrWorkplace(card)) : "") };
   function clearStatus() { setStatus(""); setFailed(false); }
   async function mutate(fn: () => Promise<void>, success: string) {
     if (busy) return;
@@ -104,7 +122,9 @@ export function HrDocuments({ locale }: { locale: Locale }) {
   }
   function openEditor(mode: "create" | "edit") {
     setTab("documents"); clearStatus(); setConfirmDelete(false); setCardEditor(mode);
-    setPerson(mode === "edit" && card ? { name: card.name, position: card.position, department: card.department } : blank);
+    setPerson(mode === "edit" && card
+      ? { name: card.name, position: card.position, department: card.department, workplace: hrWorkplace(card) }
+      : { ...blank, workplace: workplaceFilter === "all" ? "" : workplaceFilter });
   }
   function saveCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,6 +133,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
       const result = await post<{ card: HrCard }>(command);
       setCards((old) => [...old.filter(({ id }) => id !== result.card.id), result.card]
         .sort((a, b) => a.name.localeCompare(b.name, "uk")));
+      if (workplaceFilter !== "all" && hrWorkplace(result.card) !== workplaceFilter) setWorkplaceFilter("all");
       setSelected(result.card.id); setCardEditor(null);
     }, t.saved);
   }
@@ -147,7 +168,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
     void mutate(async () => {
       await post({ action: "deleteCard", card: id, confirmed: true });
       const remaining = cards.filter((entry) => entry.id !== id);
-      setCards(remaining); setSelected(remaining[0]?.id ?? ""); setDetail(null);
+      setCards(remaining); setSelected(remaining.find((item) => workplaceFilter === "all" || hrWorkplace(item) === workplaceFilter)?.id ?? ""); setDetail(null);
       setLocal((old) => Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith(id + ":"))));
       setCardEditor(null); setConfirmDelete(false);
     }, ft.removed);
@@ -181,11 +202,19 @@ export function HrDocuments({ locale }: { locale: Locale }) {
       </li>)}
     </ul> : <>
       <section className={`${panel} space-y-3`}>
+        <label className="block space-y-1 text-sm font-medium">
+          <span>{wt.label}</span>
+          <select className={input} disabled={busy} value={workplaceFilter} onChange={(e) => filterBy(e.target.value)}>
+            <option value="all">{wt.all}</option><option value="accounting">{wt.accounting}</option>
+            {restaurants.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
+            <option value="">{wt.none}</option>
+          </select>
+        </label>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {card ? <label className="min-w-0 flex-1 space-y-1 text-sm font-medium"><span>{t.employee}</span>
             <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setCardEditor(null); setConfirmDelete(false); clearStatus(); }}>
-              {cards.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.department ? ` · ${entry.department}` : ""}</option>)}
-            </select></label> : <p className="text-sm text-muted">{listLoaded ? t.empty : t.loading}</p>}
+              {visibleCards.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {workplaceName(hrWorkplace(entry))}</option>)}
+            </select></label> : <p className="text-sm text-muted">{listLoaded ? (cards.length ? wt.noMatches : t.empty) : t.loading}</p>}
           <button type="button" disabled={busy || !listLoaded} className={primary} onClick={() => openEditor("create")}>{t.add}</button>
         </div>
         {cardEditor ? <form onSubmit={saveCard} className="space-y-3">
@@ -196,6 +225,14 @@ export function HrDocuments({ locale }: { locale: Locale }) {
                 maxLength={field === "name" ? 200 : 150} onChange={(e) => setPerson((old) => ({ ...old, [field]: e.target.value }))} />
             </label>)}
           </div>
+          <label className="block space-y-1 text-sm font-medium">
+            <span>{wt.label}</span>
+            <select className={input} disabled={busy || confirmDelete} value={person.workplace}
+              onChange={(e) => setPerson((old) => ({ ...old, workplace: e.target.value }))}>
+              <option value="">{wt.none}</option><option value="accounting">{wt.accounting}</option>
+              {restaurants.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
           <div className="flex flex-wrap gap-2"><button disabled={busy || confirmDelete} className={primary}>{t.saveCard}</button>
             <button type="button" disabled={busy} className={quiet} onClick={() => { setCardEditor(null); setConfirmDelete(false); }}>{t.cancel}</button>
             {cardEditor === "edit" && card && !confirmDelete && <button type="button" disabled={busy}
@@ -216,6 +253,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
             ) : <UserRound className="size-10" />}
           </div>
           <div className="space-y-2">
+            <p className="text-sm"><strong>{wt.label}:</strong> {workplaceName(hrWorkplace(card))}</p>
             <input ref={photoPicker} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
               onChange={(e) => { changePhoto(e.target.files?.[0]); e.target.value = ""; }} />
             <button type="button" disabled={!info || busy} onClick={() => photoPicker.current?.click()} className="flex items-center gap-2 text-sm font-semibold disabled:opacity-50"><Camera className="size-4" />{t.photo}</button>

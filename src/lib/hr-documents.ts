@@ -6,6 +6,7 @@ const cardValues = {
   name: z.string().trim().min(2).max(200),
   position: z.string().trim().max(150),
   department: z.string().trim().max(150),
+  workplace: z.union([id, z.literal("accounting"), z.literal("")]).optional(),
 };
 
 export const hrCommand = z.discriminatedUnion("action", [
@@ -23,5 +24,7 @@ export function hrFieldsValid(formId: string, fields: Record<string, string>) {
 }
 export const HR_PHOTO_MAX = 4 * 1024 * 1024;
 export const HR_JPEG_MAX = 512 * 1024;
-export type HrCard = { id: string; name: string; position: string; department: string };
+export type HrCard = { id: string; name: string; position: string; department: string; restaurant_id?: string | null; is_accounting?: boolean };
+export type HrRestaurant = { id: string; name: string };
+export function hrWorkplace(card: HrCard) { return card.is_accounting ? "accounting" : card.restaurant_id ?? ""; }
 export type HrDraft = { form_key: string; fields: Record<string, string>; revision: number; updated_at: string };
