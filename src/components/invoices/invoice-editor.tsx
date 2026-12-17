@@ -12,7 +12,7 @@ import { checkInvoiceMath, discountedInvoiceTotal, discountedLineTotal, hasInvoi
 import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { normalizeUnit } from "@/lib/normalize";
-import { isValidUkrainianIban } from "@/lib/validation/invoice";
+import { isValidUkrainianIban, normalizeSupplierIban } from "@/lib/validation/invoice";
 import { createProfitMatcher, profitName, searchProfit, type ProfitEntry } from "@/lib/profit-match";
 import { profitAliasKey, type InvoiceProfitAlias } from "@/lib/invoice-profit-code";
 import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
@@ -43,6 +43,8 @@ export interface EditorInitial {
   supplier: { id: string | null; name: string; edrpou: string };
   supplier_legal_type: "" | "fop" | "tov";
   supplier_iban: string;
+  rejectedSupplierIban?: boolean;
+  cashPurchase?: boolean;
   recipient_legal_type: "" | "fop" | "tov";
   recipient_name: string;
   recipient_edrpou: string;
@@ -136,8 +138,9 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch" || i.code === "line_discount_invalid").map((i) => (i as { line: number }).line));
 
   const doubt = (conf: number | undefined, value: string | null | undefined) => conf !== undefined && (conf < LOW_CONF || !value);
+  const cashHiddenDetails = new Set(["supplier_edrpou", "supplier_legal_type", "supplier_iban", "recipient_legal_type", "recipient_name", "recipient_edrpou"]);
   const lowCount =
-    Object.entries(s.conf).filter(([k, c]) => doubt(c, (k === "supplier_name" ? s.supplier.name : k === "supplier_edrpou" ? s.supplier.edrpou : (s as unknown as Record<string, string>)[k]))).length +
+    Object.entries(s.conf).filter(([k, c]) => (!s.cashPurchase || !cashHiddenDetails.has(k)) && doubt(c, (k === "supplier_name" ? s.supplier.name : k === "supplier_edrpou" ? s.supplier.edrpou : (s as unknown as Record<string, string>)[k]))).length +
     s.items.reduce((acc, it) => acc + Object.entries(it.conf).filter(([k, c]) => doubt(c, (it as unknown as Record<string, string>)[k === "name" ? "name_raw" : k])).length, 0);
 
   function setItem(i: number, patch: Partial<EditorItem>) {
@@ -155,21 +158,22 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
       toast(`${t("inv.editReason")}: ${t("common.required")}`, "error");
       return;
     }
-    const iban = s.supplier_iban.replace(/\s/g, "").toUpperCase();
+    const iban = s.cashPurchase ? "" : normalizeSupplierIban(s.supplier_iban);
     if (iban && !isValidUkrainianIban(iban)) { toast(t("err.supplier_iban_invalid"), "error"); return; }
-    if (s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
+    if (!s.cashPurchase && s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
     setBusy(true);
     setDupOf(null);
     try {
       await api(`/api/invoices/${invoiceId}/confirm`, {
         body: {
           version,
-          supplier: { id: s.supplier.id, name: s.supplier.name, edrpou: s.supplier.edrpou || null },
-          supplier_legal_type: s.supplier_legal_type || null,
+          cash_purchase: s.cashPurchase ?? false,
+          supplier: { id: s.supplier.id, name: s.supplier.name, edrpou: s.cashPurchase ? null : s.supplier.edrpou || null },
+          supplier_legal_type: s.cashPurchase ? null : s.supplier_legal_type || null,
           supplier_iban: iban || null,
-          recipient_legal_type: s.recipient_legal_type || null,
-          recipient_name: s.recipient_name.trim() || null,
-          recipient_edrpou: s.recipient_edrpou || null,
+          recipient_legal_type: s.cashPurchase ? null : s.recipient_legal_type || null,
+          recipient_name: s.cashPurchase ? null : s.recipient_name.trim() || null,
+          recipient_edrpou: s.cashPurchase ? null : s.recipient_edrpou || null,
           invoice_number: s.invoice_number,
           invoice_date: s.invoice_date,
           subtotal: s.subtotal || null,
@@ -252,6 +256,14 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           <Input list="suppliers-list" value={s.supplier.name} doubt={doubt(s.conf.supplier_name, s.supplier.name)} onChange={(e) => chooseSupplier(e.target.value)} required />
           <datalist id="suppliers-list">{suppliers.map((x) => <option key={x.id} value={x.name}>{x.edrpou ?? ""}</option>)}</datalist>
         </Field>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <Button type="button" variant={s.cashPurchase ? "default" : "outline"} aria-pressed={Boolean(s.cashPurchase)}
+            onClick={() => setS((prev) => ({ ...prev, cashPurchase: !prev.cashPurchase }))}>
+            {t("inv.cashPurchase")}
+          </Button>
+          {s.cashPurchase ? <p className="mt-1 text-xs text-muted">{t("inv.cashPurchaseHint")}</p> : null}
+        </div>
+        {!s.cashPurchase ? (<>
         <Field label={t("inv.edrpou")}>
           <Input inputMode="numeric" value={s.supplier.edrpou} doubt={doubt(s.conf.supplier_edrpou, s.supplier.edrpou)}
             onChange={(e) => setS({ ...s, supplier: { ...s.supplier, edrpou: e.target.value.replace(/\D/g, "").slice(0, 10) } })} />
@@ -261,11 +273,19 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
             <option value="">—</option><option value="fop">{t("inv.legalFop")}</option><option value="tov">{t("inv.legalTov")}</option>
           </Select>
         </Field>
-        <Field label={t("inv.supplierIban")} className="sm:col-span-2">
-          <Input value={s.supplier_iban} maxLength={100} autoCapitalize="characters" autoComplete="off" spellCheck={false}
-            doubt={doubt(s.conf.supplier_iban, s.supplier_iban) || Boolean(s.supplier_iban && !isValidUkrainianIban(s.supplier_iban.replace(/\s/g, "").toUpperCase()))}
-            onChange={(e) => setS({ ...s, supplier_iban: e.target.value })} />
-          <span className="text-xs text-muted">{t("inv.supplierIbanHint")}</span>
+        <Field label={t("inv.supplierIbanOptional")} className="sm:col-span-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input className="min-w-0 flex-1" value={s.supplier_iban} maxLength={100} autoCapitalize="characters" autoComplete="off" spellCheck={false}
+              aria-label={t("inv.supplierIbanOptional")}
+              doubt={Boolean(normalizeSupplierIban(s.supplier_iban)) && (doubt(s.conf.supplier_iban, s.supplier_iban) || !isValidUkrainianIban(normalizeSupplierIban(s.supplier_iban)))}
+              onChange={(e) => setS({ ...s, supplier_iban: e.target.value, rejectedSupplierIban: false, conf: { ...s.conf, supplier_iban: undefined } })} />
+            {s.supplier_iban ? (
+              <button type="button" className="rounded-lg border border-line px-3 py-2 text-sm" onClick={() => setS((prev) => ({
+                ...prev, supplier_iban: "", rejectedSupplierIban: false, conf: { ...prev.conf, supplier_iban: undefined },
+              }))}>{t("inv.withoutIban")}</button>
+            ) : null}
+          </div>
+          <span className="text-xs text-muted">{t(s.rejectedSupplierIban ? "inv.ibanNotRecognized" : s.supplier_iban ? "inv.supplierIbanHint" : "inv.ibanOptionalHint")}</span>
         </Field>
         <Field label={t("inv.recipientName")} className="sm:col-span-2">
           <Input maxLength={300} value={s.recipient_name} doubt={doubt(s.conf.recipient_name, s.recipient_name)}
@@ -280,6 +300,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           <Input inputMode="numeric" value={s.recipient_edrpou} doubt={doubt(s.conf.recipient_edrpou, s.recipient_edrpou)}
             onChange={(e) => setS({ ...s, recipient_edrpou: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
         </Field>
+        </>) : null}
         <Field label={t("inv.number")}>
           <Input value={s.invoice_number} doubt={doubt(s.conf.invoice_number, s.invoice_number)} onChange={(e) => setS({ ...s, invoice_number: e.target.value })} required />
         </Field>

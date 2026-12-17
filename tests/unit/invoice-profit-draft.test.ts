@@ -109,3 +109,29 @@ it("renders editable Profit codes for confirmed lines without auto-changing reco
   expect(markup.match(/>prod.profitSearch<\/button>/g)).toHaveLength(4);
   expect(markup).toContain("inv.saveChanges");
 });
+
+it("shows optional IBAN for photo drafts with a clear action when populated", () => {
+  const render = (supplier_iban: string, rejectedSupplierIban = false, cashPurchase = false) =>
+    renderToStaticMarkup(createElement(InvoiceEditor, {
+      invoiceId: "cash-test", version: 1, mode: "confirm", categories: [], suppliers: [],
+      canMarkFix: false, tolerance: 0.05, requirePhotoReview: true,
+      initial: {
+        supplier: { id: null, name: "Test", edrpou: "" }, supplier_legal_type: "", supplier_iban, rejectedSupplierIban, cashPurchase,
+        recipient_legal_type: "", recipient_name: "", recipient_edrpou: "", invoice_number: "Cash",
+        invoice_date: "2026-12-17", subtotal: "100", vat_amount: "0", vat_rate: "0", total_amount: "100",
+        prices_include_vat: true, due_date: "", review_comment: "", conf: {},
+        items: [line("r0", "Оливки чорні", 1)],
+      },
+    }));
+  const empty = render("");
+  expect(empty.match(/<input[^>]*aria-label="inv.supplierIbanOptional"[^>]*>/)?.[0]).not.toContain("required");
+  expect(empty).toContain("inv.ibanOptionalHint");
+  const cash = render("UA123", true, true);
+  expect(cash).toMatch(/<button[^>]*aria-pressed="true"[^>]*>inv.cashPurchase<\/button>/);
+  expect(cash).not.toContain('aria-label="inv.supplierIbanOptional"');
+  expect(cash).not.toContain("inv.recipientTaxCode");
+  expect(cash).toContain("inv.photoReviewChecked");
+  expect(empty).toContain("inv.photoReviewChecked");
+  expect(render("", true)).toContain("inv.ibanNotRecognized");
+  expect(render("UA213223130000026007233566001")).toMatch(/<button type="button"[^>]*>inv.withoutIban<\/button>/);
+});

@@ -22,6 +22,8 @@ import { env, isAiConfigured } from "@/lib/env";
 import type { ProfitEntry } from "@/lib/profit-match";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
+import { normalizeSupplierIban, recognizedSupplierIban } from "@/lib/validation/invoice";
+
 type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
 
 interface ItemRow {
@@ -102,6 +104,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const fromRecognition = (): EditorInitial => {
     const x = rec?.extraction;
     const matches = rec?.matches ?? [];
+    const iban = recognizedSupplierIban(x?.supplier_iban?.value);
     const v = (f?: { value: string | null }) => f?.value ?? "";
     const c = (f?: { confidence: number }) => (f ? f.confidence : undefined);
     const editorItems: EditorItem[] = (x?.items ?? []).map((it, i) => {
@@ -127,7 +130,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     return {
       supplier: { id: known?.id ?? null, name: known?.name ?? v(x?.supplier_name), edrpou: v(x?.supplier_edrpou) || known?.edrpou || "" },
       supplier_legal_type: legalType(x?.supplier_legal_type?.value),
-      supplier_iban: v(x?.supplier_iban),
+      supplier_iban: iban,
+      rejectedSupplierIban: Boolean(normalizeSupplierIban(x?.supplier_iban?.value ?? "") && !iban),
       recipient_legal_type: legalType(x?.recipient_legal_type?.value),
       recipient_name: v(x?.recipient_name), recipient_edrpou: v(x?.recipient_edrpou),
       invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), discount_amount: v(x?.discount_amount), discount_percent: v(x?.discount_percent), vat_amount: v(x?.vat_amount),
@@ -137,7 +141,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       conf: x ? {
         supplier_name: c(x.supplier_name), supplier_edrpou: x.supplier_edrpou.value ? c(x.supplier_edrpou) : undefined, invoice_number: c(x.invoice_number),
         invoice_date: c(x.invoice_date), discount_amount: x.discount_amount?.value ? c(x.discount_amount) : undefined, discount_percent: x.discount_percent?.value ? c(x.discount_percent) : undefined, subtotal: x.subtotal.value ? c(x.subtotal) : undefined, vat_amount: x.vat_amount.value ? c(x.vat_amount) : undefined, total_amount: c(x.total_amount),
-        supplier_legal_type: c(x.supplier_legal_type), supplier_iban: c(x.supplier_iban),
+        supplier_legal_type: c(x.supplier_legal_type), supplier_iban: iban ? c(x.supplier_iban) : undefined,
         recipient_legal_type: c(x.recipient_legal_type), recipient_name: c(x.recipient_name), recipient_edrpou: c(x.recipient_edrpou),
       } : {},
     };
@@ -145,6 +149,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   const fromConfirmed = (): EditorInitial => ({
     supplier: { id: supplier?.id ?? null, name: supplier?.name ?? inv.supplier_name_raw ?? "", edrpou: supplier?.edrpou ?? "" },
+    cashPurchase: inv.cash_purchase === true,
     supplier_legal_type: legalType(inv.supplier_legal_type), supplier_iban: inv.supplier_iban ?? "",
     recipient_legal_type: legalType(inv.recipient_legal_type), recipient_name: inv.recipient_name ?? "", recipient_edrpou: inv.recipient_edrpou ?? "",
     invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "", subtotal: inv.subtotal ?? "", discount_amount: String(inv.discount_amount ?? ""), discount_percent: String(inv.discount_percent ?? ""), vat_amount: inv.vat_amount ?? "",
@@ -190,6 +195,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
+      {status === "confirmed" && inv.cash_purchase ? (
+        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm font-medium">{t("inv.cashPurchase")}</p>
+      ) : null}
       {status === "confirmed" && (inv.recipient_name || inv.recipient_legal_type || inv.supplier_legal_type || (orgWide && inv.supplier_iban)) ? (
         <Card className="mb-4">
           <CardContent className="grid gap-3 py-4 text-sm sm:grid-cols-2">
