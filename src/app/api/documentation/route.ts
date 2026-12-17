@@ -8,7 +8,7 @@ import { HR_PHOTO_MAX, hrCommand, hrFieldsValid } from "@/lib/hr-documents";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const guard = { capability: "viewHrPreview" } as const;
-const columns = "id,name,position,department";
+const columns = "id,name,position,department,restaurant_id,is_accounting";
 const draftColumns = "form_key,fields,revision,updated_at";
 const privateImageHeaders = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -76,10 +76,13 @@ export const GET = apiRoute(guard, async (req, { session }) => {
     if (!card.data) throw new ApiError(404, "hr_card_not_found");
     return { drafts: drafts.data ?? [], hasPhoto: Boolean(photo.data) };
   }
-  const { data, error } = await db.from("hr_employee_cards").select(columns).eq("organization_id", org)
-    .order("name").order("id").range(0, 999);
-  fail(error);
-  return { cards: data ?? [] };
+  const [cards, restaurants] = await Promise.all([
+    db.from("hr_employee_cards").select(columns).eq("organization_id", org).order("name").order("id").range(0, 999),
+    db.from("restaurants").select("id,name").eq("organization_id", org).order("name"),
+  ]);
+  fail(cards.error);
+  fail(restaurants.error);
+  return { cards: cards.data ?? [], restaurants: restaurants.data ?? [] };
 });
 
 export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80, windowSec: 300 } }, async (req, { session }) => {
@@ -108,7 +111,14 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
   }
   const body = await parseJson(req, hrCommand);
   if (body.action === "create" || body.action === "edit") {
-    const values = { name: body.name, position: body.position, department: body.department };
+    const restaurant = body.workplace && body.workplace !== "accounting" ? body.workplace : null;
+    if (restaurant) {
+      const { data, error } = await db.from("restaurants").select("id").eq("organization_id", org).eq("id", restaurant).maybeSingle();
+      fail(error);
+      if (!data) throw new ApiError(422, "hr_invalid_workplace");
+    }
+    const values = { name: body.name, position: body.position, department: body.department,
+      ...(body.workplace !== undefined && { restaurant_id: restaurant, is_accounting: body.workplace === "accounting" }) };
     const op = body.action === "create"
       ? db.from("hr_employee_cards").insert({ ...values, organization_id: org })
       : db.from("hr_employee_cards").update(values).eq("organization_id", org).eq("id", body.card);

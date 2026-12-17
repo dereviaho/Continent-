@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeHrDocx } from "@/lib/hr-docx.server";
-import { hrCommand } from "@/lib/hr-documents";
+import { hrCommand, hrWorkplace } from "@/lib/hr-documents";
 import { HR_FORMS } from "@/lib/hr-preview";
 
 describe("HR draft downloads and card removal", () => {
@@ -13,6 +13,14 @@ describe("HR draft downloads and card removal", () => {
       }
     }
     await expect(makeHrDocx("absent", {})).rejects.toThrow();
+  });
+  it("keeps workplace separate from department and permits unassigned cards", () => {
+    const b = { id: "card", name: "Example", position: "", department: "Existing note" };
+    expect(hrWorkplace(b)).toBe("");
+    expect(hrWorkplace({ ...b, is_accounting: true })).toBe("accounting");
+    expect(hrWorkplace({ ...b, restaurant_id: "test-restaurant" })).toBe("test-restaurant");
+    expect(hrCommand.safeParse({ action: "create", name: "Example", position: "", department: "", workplace: "accounting" }).success).toBe(true);
+    expect(hrCommand.safeParse({ action: "create", name: "Example", position: "", department: "", workplace: "invented" }).success).toBe(false);
   });
   it("requires explicit confirmation on the targeted card action", () => {
     const card = "87efe26c-9f98-4657-9b1e-89ba82463dc5";
