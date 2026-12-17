@@ -4,12 +4,13 @@ import { HR_FORMS } from "@/lib/hr-preview";
 import { ApiError, apiRoute, parseJson } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { HR_PHOTO_MAX, hrCommand, hrFieldsValid } from "@/lib/hr-documents";
+import { HR_PHOTO_MAX, hrAttachmentInput, hrCommand, hrFieldsValid } from "@/lib/hr-documents";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const guard = { capability: "viewHrPreview" } as const;
 const columns = "id,name,position,department,restaurant_id,is_accounting";
+const attachmentColumns = "id,document_key,title,created_at";
 const draftColumns = "form_key,fields,revision,updated_at";
 const privateImageHeaders = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -36,13 +37,14 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   const org = session.organizationId;
   const q = req.nextUrl.searchParams;
   if (q.has("download")) {
-    if (session.role !== "owner") throw new ApiError(403, "forbidden");
+    if (session.role !== "owner" && !(session.role === "hr_editor" && session.hrOwnerId)) throw new ApiError(403, "forbidden");
     const form = HR_FORMS.find(({ id }) => id === q.get("download"));
     if (!form) throw new ApiError(404, "hr_form_not_found");
     let fields: Record<string, unknown> | null = null;
     if (q.has("card")) {
       const { data, error } = await db.from("hr_document_drafts").select("fields")
-        .eq("organization_id", org).eq("card_id", cardId(q.get("card"))).eq("form_key", form.id).maybeSingle();
+        .eq("organization_id", org).eq("owner_id", session.hrOwnerId ?? session.id)
+        .eq("card_id", cardId(q.get("card"))).eq("form_key", form.id).maybeSingle();
       fail(error);
       if (!data) throw new ApiError(404, "hr_draft_not_found");
       fields = data.fields as Record<string, unknown>;
@@ -61,6 +63,16 @@ export const GET = apiRoute(guard, async (req, { session }) => {
       "Cross-Origin-Resource-Policy": "same-origin",
     }});
   }
+  if (q.has("attachment")) {
+    const { data, error } = await db.from("hr_document_attachments").select("jpeg")
+      .eq("organization_id", org).eq("owner_id", session.hrOwnerId ?? session.id)
+      .eq("id", cardId(q.get("attachment"))).maybeSingle();
+    fail(error);
+    if (!data || typeof data.jpeg !== "string" || !/^\\x[\da-f]+$/i.test(data.jpeg)) {
+      return new Response(null, { status: 404, headers: privateImageHeaders });
+    }
+    return new Response(new Uint8Array(Buffer.from(data.jpeg.slice(2), "hex")), { headers: privateImageHeaders });
+  }
   if (q.has("photo")) {
     const { data, error } = await db.from("hr_employee_photos").select("jpeg").eq("organization_id", org)
       .eq("card_id", cardId(q.get("photo"))).maybeSingle();
@@ -73,14 +85,16 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   }
   if (q.has("card")) {
     const id = cardId(q.get("card"));
-    const [card, drafts, photo] = await Promise.all([
+    const [card, drafts, photo, attachments] = await Promise.all([
       db.from("hr_employee_cards").select("id").eq("organization_id", org).eq("id", id).maybeSingle(),
       db.from("hr_document_drafts").select(draftColumns).eq("organization_id", org).eq("card_id", id),
       db.from("hr_employee_photos").select("card_id").eq("organization_id", org).eq("card_id", id).maybeSingle(),
+      db.from("hr_document_attachments").select(attachmentColumns).eq("organization_id", org)
+        .eq("owner_id", session.hrOwnerId ?? session.id).eq("card_id", id).order("created_at").order("id"),
     ]);
-    for (const result of [card, drafts, photo]) fail(result.error);
+    for (const result of [card, drafts, photo, attachments]) fail(result.error);
     if (!card.data) throw new ApiError(404, "hr_card_not_found");
-    return { drafts: drafts.data ?? [], hasPhoto: Boolean(photo.data) };
+    return { drafts: drafts.data ?? [], hasPhoto: Boolean(photo.data), attachments: attachments.data ?? [] };
   }
   const [cards, restaurants] = await Promise.all([
     db.from("hr_employee_cards").select(columns).eq("organization_id", org).order("name").order("id").range(0, 999),
@@ -103,11 +117,24 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     const file = form.get("photo");
     if (!(file instanceof File) || !file.size) throw new ApiError(422, "hr_invalid_photo");
     if (file.size > HR_PHOTO_MAX) throw new ApiError(413, "hr_photo_too_large");
+    const isAttachment = form.has("document_key");
+    const details = isAttachment ? hrAttachmentInput.safeParse({
+      document_key: form.get("document_key"), title: form.get("title") ?? "",
+    }) : null;
+    if (details && !details.success) throw new ApiError(422, "hr_invalid_attachment");
     let jpeg: Buffer;
     try {
-      jpeg = await normalizeHrPhoto(Buffer.from(await file.arrayBuffer()));
+      jpeg = await normalizeHrPhoto(Buffer.from(await file.arrayBuffer()), isAttachment);
     } catch {
       throw new ApiError(422, "hr_invalid_photo");
+    }
+    if (details?.success) {
+      const { data, error } = await db.from("hr_document_attachments").insert({
+        organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: id,
+        ...details.data, jpeg: "\\x" + jpeg.toString("hex"),
+      }).select(attachmentColumns).single();
+      fail(error);
+      return { attachment: data };
     }
     const { error } = await db.from("hr_employee_photos").upsert({
       organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: id, jpeg: "\\x" + jpeg.toString("hex"),

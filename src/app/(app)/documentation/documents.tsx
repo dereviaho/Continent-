@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Camera, FileText, FolderOpen, UserRound } from "lucide-react";
 import { HR_FORMS } from "@/lib/hr-preview";
-import { hrWorkplace, type HrCard, type HrDraft, type HrRestaurant } from "@/lib/hr-documents";
+import { HR_PHOTO_MAX, hrWorkplace, type HrAttachment, type HrCard, type HrDraft, type HrRestaurant } from "@/lib/hr-documents";
 import type { Locale } from "@/lib/i18n/core";
 
 const endpoint = "/api/documentation";
@@ -20,14 +20,29 @@ const locales = {
 
 const filesText = {
   uk: { download: "Скачати Word", xlsx: "Скачати Excel", blank: "Скачати бланк", noDraft: "Ще не заповнено", draft: "Є чернетка", remove: "Видалити картку", removed: "Картку видалено",
-    warning: "Фото та всі чернетки цієї картки буде видалено без відновлення. Обліковий запис не зміниться." },
+    warning: "Фото, вкладення та всі чернетки цієї картки буде видалено без відновлення. Обліковий запис не зміниться." },
   ru: { download: "Скачать Word", xlsx: "Скачать Excel", blank: "Скачать бланк", noDraft: "Ещё не заполнен", draft: "Есть черновик", remove: "Удалить карточку", removed: "Карточка удалена",
-    warning: "Фото и все черновики этой карточки будут удалены без восстановления. Учётная запись не изменится." },
+    warning: "Фото, вложения и все черновики этой карточки будут удалены без восстановления. Учётная запись не изменится." },
   en: { download: "Download Word", xlsx: "Download Excel", blank: "Download blank form", noDraft: "Not filled out", draft: "Draft saved", remove: "Delete card", removed: "Card deleted",
-    warning: "The photo and all drafts for this card will be permanently deleted. The login account will not change." },
+    warning: "Photos, attachments and all drafts for this card will be permanently deleted. The login account will not change." },
 } as const;
 
-type CardInfo = { drafts: HrDraft[]; hasPhoto: boolean };
+const attachmentText = {
+  uk: { heading: "Фото документів", kind: "Тип документа", sanitary: "Санітарна книжка", other: "Інший документ",
+    name: "Назва або номер сторінки", add: "Додати фото", open: "Відкрити фото", empty: "Фото документів ще немає.",
+    hint: "Додавайте сторінки по одній. Фото зберігаються у картці співробітника окремо від чернеток Word та Excel.",
+    nameRequired: "Вкажіть назву документа.", page: "Фото", addForForm: "Прикріпити фото" },
+  ru: { heading: "Фото документов", kind: "Тип документа", sanitary: "Санитарная книжка", other: "Другой документ",
+    name: "Название или номер страницы", add: "Добавить фото", open: "Открыть фото", empty: "Фото документов пока нет.",
+    hint: "Добавляй страницы по одной. Фото хранятся в карточке сотрудника отдельно от черновиков Word и Excel.",
+    nameRequired: "Укажи название документа.", page: "Фото", addForForm: "Прикрепить фото" },
+  en: { heading: "Document photos", kind: "Document type", sanitary: "Sanitary booklet", other: "Other document",
+    name: "Title or page number", add: "Add photo", open: "Open photo", empty: "No document photos yet.",
+    hint: "Add one page at a time. Photos are stored in the employee card separately from Word and Excel drafts.",
+    nameRequired: "Enter a document title.", page: "Photo", addForForm: "Attach photo" },
+} as const;
+
+type CardInfo = { drafts: HrDraft[]; hasPhoto: boolean; attachments?: HrAttachment[] };
 type Person = Pick<HrCard, "name" | "position" | "department"> & { workplace: string };
 type Fields = Record<string, string>;
 const blank: Person = { name: "", position: "", department: "", workplace: "" };
@@ -51,6 +66,7 @@ const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
 export function HrDocuments({ locale, canManage = true }: { locale: Locale; canManage?: boolean }) {
   const t = locales[locale] ?? locales.uk;
   const ft = filesText[locale] ?? filesText.uk;
+  const at = attachmentText[locale] ?? attachmentText.uk;
   const wt = workplaceText[locale] ?? workplaceText.uk;
   const [tab, setTab] = useState<"templates" | "documents">("templates");
   const [cards, setCards] = useState<HrCard[]>([]);
@@ -72,6 +88,13 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
   const [photoStamp, setPhotoStamp] = useState(0);
   const photoPicker = useRef<HTMLInputElement>(null);
   const formPanel = useRef<HTMLFormElement>(null);
+  const attachmentsPanel = useRef<HTMLElement>(null);
+  const attachmentPicker = useRef<HTMLInputElement>(null);
+  const [attachmentType, setAttachmentType] = useState("sanitary");
+  const [attachmentTitle, setAttachmentTitle] = useState("");
+  const attachmentKinds = [...HR_FORMS.map(({ id, title }) => ({ id, title })),
+    { id: "sanitary", title: at.sanitary }, { id: "other", title: at.other }];
+  const attachmentKindName = (id: string) => attachmentKinds.find((item) => item.id === id)?.title ?? at.other;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -98,7 +121,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
   const card = visibleCards.find((item) => item.id === selected);
   const workplaceName = (option: string) => option === "accounting" ? wt.accounting : restaurants.find(({ id }) => id === option)?.name ?? wt.none;
   function filterBy(option: string) {
-    setWorkplaceFilter(option);
+    setWorkplaceFilter(option); setAttachmentTitle("");
     if (!cards.some((item) => item.id === selected && (option === "all" || hrWorkplace(item) === option))) {
       setSelected(cards.find((item) => option === "all" || hrWorkplace(item) === option)?.id ?? "");
     }
@@ -134,7 +157,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
       setCards((old) => [...old.filter(({ id }) => id !== result.card.id), result.card]
         .sort((a, b) => a.name.localeCompare(b.name, "uk")));
       if (workplaceFilter !== "all" && hrWorkplace(result.card) !== workplaceFilter) setWorkplaceFilter("all");
-      setSelected(result.card.id); setCardEditor(null);
+      setSelected(result.card.id); setAttachmentTitle(""); setCardEditor(null);
     }, t.saved);
   }
   function saveDraft(event: FormEvent<HTMLFormElement>) {
@@ -150,13 +173,31 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
   }
   function changePhoto(file?: File) {
     if (!card || !info || !file) return;
-    if (file.size > 4 * 1024 * 1024) { setFailed(true); setStatus(t.tooLarge); return; }
+    if (file.size > HR_PHOTO_MAX) { setFailed(true); setStatus(t.tooLarge); return; }
     const body = new FormData(); body.set("card", card.id); body.set("photo", file);
     void mutate(async () => {
       await call(endpoint, { method: "POST", body });
       setDetail((old) => old?.id === card.id ? { ...old, hasPhoto: true } : old);
       setPhotoStamp(Date.now());
     }, t.saved);
+  }
+  function attachDocumentPhoto(file?: File) {
+    if (!card || !info || !file || busy) return;
+    if (attachmentType === "other" && !attachmentTitle.trim()) { setFailed(true); setStatus(at.nameRequired); return; }
+    if (file.size > HR_PHOTO_MAX) { setFailed(true); setStatus(t.tooLarge); return; }
+    const body = new FormData();
+    body.set("card", card.id); body.set("photo", file);
+    body.set("document_key", attachmentType); body.set("title", attachmentTitle.trim());
+    void mutate(async () => {
+      const result = await call<{ attachment: HrAttachment }>(endpoint, { method: "POST", body });
+      setDetail((old) => old?.id === card.id ? { ...old, attachments: [...(old.attachments ?? []), result.attachment] } : old);
+      setAttachmentTitle("");
+    }, t.saved);
+  }
+  function selectAttachmentType(id: string) {
+    if (busy) return;
+    setAttachmentType(id); setAttachmentTitle(""); clearStatus();
+    requestAnimationFrame(() => attachmentsPanel.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
   function selectForm(id: string) {
     setFormId(id); clearStatus();
@@ -197,7 +238,8 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         <h2 className="flex gap-2 font-semibold"><FileText className="size-5 shrink-0 text-muted" />{item.title}</h2>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={quiet} onClick={() => { setFormId(item.id); setTab("documents"); clearStatus(); }}>{t.open}</button>
-          {canManage && <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.blank}</a>}
+          <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.download}</a>
+          <a className={quiet} href={`${endpoint}?download=${item.id}&format=xlsx`} download>{ft.xlsx}</a>
         </div>
       </li>)}
     </ul> : <>
@@ -212,7 +254,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         </label>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {card ? <label className="min-w-0 flex-1 space-y-1 text-sm font-medium"><span>{t.employee}</span>
-            <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setCardEditor(null); setConfirmDelete(false); clearStatus(); }}>
+            <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setAttachmentTitle(""); setCardEditor(null); setConfirmDelete(false); clearStatus(); }}>
               {visibleCards.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {workplaceName(hrWorkplace(entry))}</option>)}
             </select></label> : <p className="text-sm text-muted">{listLoaded ? (cards.length ? wt.noMatches : t.empty) : t.loading}</p>}
           <button type="button" disabled={busy || !listLoaded} className={primary} onClick={() => openEditor("create")}>{t.add}</button>
@@ -278,7 +320,8 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} aria-pressed={formId === item.id} className={quiet} onClick={() => selectForm(item.id)}>{t.open}</button>
-                {canManage && draft && !editing && <>
+                <button type="button" disabled={busy} className={quiet} onClick={() => selectAttachmentType(item.id)}>{at.addForForm}</button>
+                {draft && !editing && <>
                   <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}`} download>{ft.download}</a>
                   <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
                 </>}
@@ -286,6 +329,36 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
             </li>;
           })}
         </ul>
+      </section>}
+      {card && info && !cardEditor && <section ref={attachmentsPanel} className={`${panel} space-y-4 scroll-mt-4`}>
+        <h2 className="text-lg font-semibold">{at.heading}</h2>
+        <p className="text-sm text-muted">{at.hint}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1 text-sm font-medium"><span>{at.kind}</span>
+            <select className={input} disabled={busy} value={attachmentType} onChange={(e) => { setAttachmentType(e.target.value); setAttachmentTitle(""); clearStatus(); }}>
+              {attachmentKinds.map(({ id, title }) => <option value={id} key={id}>{title}</option>)}
+            </select>
+          </label>
+          <label className="block space-y-1 text-sm font-medium"><span>{at.name}</span>
+            <input className={input} value={attachmentTitle} disabled={busy} maxLength={140} required={attachmentType === "other"}
+              onChange={(e) => { setAttachmentTitle(e.target.value); clearStatus(); }} />
+          </label>
+        </div>
+        <input ref={attachmentPicker} type="file" className="hidden" aria-label={at.add}
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+          onChange={(e) => { attachDocumentPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" className={primary} disabled={busy} onClick={() => {
+          if (attachmentType === "other" && !attachmentTitle.trim()) { setFailed(true); setStatus(at.nameRequired); return; }
+          attachmentPicker.current?.click();
+        }}>{at.add}</button>
+        <span className="ml-2 text-xs text-muted">{t.photoHint}</span>
+        {info.attachments?.length ? <ul className="divide-y divide-line">
+          {info.attachments.map((file, index) => <li key={file.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="min-w-0 break-words text-sm"><strong>{attachmentKindName(file.document_key)}</strong> · {file.title || `${at.page} ${index + 1}`}</span>
+            <a className={quiet} href={`${endpoint}?attachment=${file.id}`} target="_blank" rel="noopener noreferrer">{at.open}</a>
+          </li>)}
+        </ul> : <p className="text-sm text-muted">{at.empty}</p>}
+        {(busy || status) && <p role={failed ? "alert" : "status"} className="text-sm">{busy ? t.busy : status}</p>}
       </section>}
       {card && info && !cardEditor && <form ref={formPanel} className={`${panel} space-y-4 scroll-mt-4`} onSubmit={saveDraft}>
         <h2 className="text-lg font-semibold">{form.title}</h2>
@@ -302,7 +375,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button className={primary} disabled={busy}>{t.draft}</button>
-          {canManage && saved && !local[key] && <>
+          {saved && !local[key] && <>
             <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}`} download>{ft.download}</a>
             <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
           </>}

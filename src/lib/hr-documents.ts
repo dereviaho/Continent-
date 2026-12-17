@@ -28,3 +28,12 @@ export type HrCard = { id: string; name: string; position: string; department: s
 export type HrRestaurant = { id: string; name: string };
 export function hrWorkplace(card: HrCard) { return card.is_accounting ? "accounting" : card.restaurant_id ?? ""; }
 export type HrDraft = { form_key: string; fields: Record<string, string>; revision: number; updated_at: string };
+
+
+export const HR_DOC_JPEG_MAX = 2 * 1024 * 1024;
+export const HR_ATTACHMENT_KEYS = [...HR_FORMS.map(({ id }) => id), "sanitary", "other"];
+export const hrAttachmentInput = z.object({
+  document_key: z.string().refine((value) => HR_ATTACHMENT_KEYS.includes(value)),
+  title: z.string().trim().max(140),
+}).refine(({ document_key, title }) => document_key !== "other" || title.length > 0);
+export type HrAttachment = { id: string; document_key: string; title: string; created_at: string };

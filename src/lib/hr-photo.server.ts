@@ -1,8 +1,8 @@
 import sharp from "sharp";
-import { HR_JPEG_MAX } from "./hr-documents";
+import { HR_DOC_JPEG_MAX, HR_JPEG_MAX } from "./hr-documents";
 import { sniffMime } from "./files";
 
-export async function normalizeHrPhoto(bytes: Buffer) {
+export async function normalizeHrPhoto(bytes: Buffer, document = false) {
   const cap = 26_000_000;
   let image = sharp(bytes, { limitInputPixels: cap, failOn: "warning" });
   const meta = await image.metadata();
@@ -13,8 +13,13 @@ export async function normalizeHrPhoto(bytes: Buffer) {
     const png = await convert({ buffer: new Uint8Array(bytes), format: "PNG" });
     image = sharp(Buffer.from(png), { limitInputPixels: cap, failOn: "warning" });
   }
-  const jpeg = await image.rotate().resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
-    .flatten({ background: "#fff" }).jpeg({ quality: 82 }).toBuffer();
-  if (jpeg.length > HR_JPEG_MAX) throw new Error("invalid photo");
-  return jpeg;
+  const side = document ? 2400 : 800;
+  const normalized = image.rotate().resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#fff" });
+  const maxBytes = document ? HR_DOC_JPEG_MAX : HR_JPEG_MAX;
+  for (const quality of document ? [87, 78, 68] : [82]) {
+    const jpeg = await normalized.clone().jpeg({ quality }).toBuffer();
+    if (jpeg.length <= maxBytes) return jpeg;
+  }
+  throw new Error("invalid photo");
 }
