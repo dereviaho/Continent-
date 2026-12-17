@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { hrDirectoryStatus } from "./hr-employee-directory";
 
 export type HrEmployeeDirectoryRow = {
-  id: string; name: string; email: string | null; status: ReturnType<typeof hrDirectoryStatus>;
+  id: string; name: string; email: string | null; enabled: boolean; status: ReturnType<typeof hrDirectoryStatus>;
 };
 
 export async function loadHrEmployeeDirectory(session: { role: string; id: string; organizationId: string }): Promise<HrEmployeeDirectoryRow[] | null> {
@@ -18,7 +18,7 @@ export async function loadHrEmployeeDirectory(session: { role: string; id: strin
       const identity = await admin.auth.admin.getUserById(grant.grantee_id);
       const user = identity.error ? null : identity.data.user;
       return { id: grant.grantee_id, name: grant.display_name, email: user?.email ?? null,
-        status: hrDirectoryStatus(grant.enabled, user) };
+        enabled: grant.enabled, status: hrDirectoryStatus(grant.enabled, user) };
     }));
   } catch {
     return null;

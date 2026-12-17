@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/common";
+import { HrEmployeeActions } from "@/components/forms/hr-employee-actions";
 import { EmployeeActions, EmployeeDialog } from "@/components/forms/employee-forms";
 
 const directoryText = {
@@ -67,7 +68,7 @@ export default async function EmployeesPage() {
                     : u.status === "disabled" ? <Badge tone="red">{t("emp.inactive")}</Badge>
                     : <Badge tone="neutral">{labels[u.status]}</Badge>}
                 </Td>
-                <Td />
+                <Td><HrEmployeeActions id={u.id} name={u.name} enabled={u.enabled} canReset={u.status === "active"} locale={session.locale} /></Td>
               </Tr>
             ))}
           </tbody>
