@@ -45,11 +45,15 @@ export const GET = apiRoute(guard, async (req, { session }) => {
       if (!data) throw new ApiError(404, "hr_draft_not_found");
       fields = data.fields as Record<string, unknown>;
     }
-    const { makeHrDocx } = await import("@/lib/hr-docx.server");
-    const bytes = await makeHrDocx(form.id, fields);
+    const format = q.get("format") ?? "docx";
+    if (format !== "docx" && format !== "xlsx") throw new ApiError(422, "hr_invalid_format");
+    const bytes = format === "xlsx"
+      ? await (await import("@/lib/hr-xlsx.server")).makeHrXlsx(form.id, fields)
+      : await (await import("@/lib/hr-docx.server")).makeHrDocx(form.id, fields);
     return new Response(new Uint8Array(bytes), { headers: {
-      "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "Content-Disposition": 'attachment; filename="continent-' + form.id + (fields ? '-draft.docx"' : '-template.docx"'),
+      "Content-Type": format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "Content-Disposition": `attachment; filename="continent-${form.id}-${fields ? "draft" : "template"}.${format}"`,
       "Cache-Control": "private, no-store, max-age=0",
       "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin",

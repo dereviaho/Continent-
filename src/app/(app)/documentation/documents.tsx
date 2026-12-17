@@ -19,11 +19,11 @@ const locales = {
 } as const;
 
 const filesText = {
-  uk: { download: "Скачати Word", blank: "Скачати бланк", noDraft: "Ще не заповнено", draft: "Є чернетка", remove: "Видалити картку", removed: "Картку видалено",
+  uk: { download: "Скачати Word", xlsx: "Скачати Excel", blank: "Скачати бланк", noDraft: "Ще не заповнено", draft: "Є чернетка", remove: "Видалити картку", removed: "Картку видалено",
     warning: "Фото та всі чернетки цієї картки буде видалено без відновлення. Обліковий запис не зміниться." },
-  ru: { download: "Скачать Word", blank: "Скачать бланк", noDraft: "Ещё не заполнен", draft: "Есть черновик", remove: "Удалить карточку", removed: "Карточка удалена",
+  ru: { download: "Скачать Word", xlsx: "Скачать Excel", blank: "Скачать бланк", noDraft: "Ещё не заполнен", draft: "Есть черновик", remove: "Удалить карточку", removed: "Карточка удалена",
     warning: "Фото и все черновики этой карточки будут удалены без восстановления. Учётная запись не изменится." },
-  en: { download: "Download Word", blank: "Download blank form", noDraft: "Not filled out", draft: "Draft saved", remove: "Delete card", removed: "Card deleted",
+  en: { download: "Download Word", xlsx: "Download Excel", blank: "Download blank form", noDraft: "Not filled out", draft: "Draft saved", remove: "Delete card", removed: "Card deleted",
     warning: "The photo and all drafts for this card will be permanently deleted. The login account will not change." },
 } as const;
 
@@ -278,7 +278,10 @@ export function HrDocuments({ locale }: { locale: Locale }) {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} aria-pressed={formId === item.id} className={quiet} onClick={() => selectForm(item.id)}>{t.open}</button>
-                {draft && !editing && <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}`} download>{ft.download}</a>}
+                {draft && !editing && <>
+                  <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}`} download>{ft.download}</a>
+                  <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
+                </>}
               </div>
             </li>;
           })}
@@ -299,7 +302,10 @@ export function HrDocuments({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button className={primary} disabled={busy}>{t.draft}</button>
-          {saved && !local[key] && <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}`} download>{ft.download}</a>}
+          {saved && !local[key] && <>
+            <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}`} download>{ft.download}</a>
+            <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
+          </>}
           <span className="text-sm text-muted">{local[key] ? t.unsaved : saved ? `${t.date}: ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv" }).format(new Date(saved.updated_at))}` : ""}</span>
         </div>
       </form>}
