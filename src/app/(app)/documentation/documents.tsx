@@ -48,7 +48,7 @@ const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
-export function HrDocuments({ locale }: { locale: Locale }) {
+export function HrDocuments({ locale, canManage = true }: { locale: Locale; canManage?: boolean }) {
   const t = locales[locale] ?? locales.uk;
   const ft = filesText[locale] ?? filesText.uk;
   const wt = workplaceText[locale] ?? workplaceText.uk;
@@ -183,7 +183,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
 
   return <div className="mx-auto max-w-5xl space-y-5">
     <header>
-      <span className="inline-flex items-center gap-2 rounded-full bg-canvas px-3 py-1 text-xs font-semibold"><FolderOpen className="size-4" />{t.owner}</span>
+      <span className="inline-flex items-center gap-2 rounded-full bg-canvas px-3 py-1 text-xs font-semibold"><FolderOpen className="size-4" />{canManage ? t.owner : t.title}</span>
       <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{t.title}</h1>
       <p className="mt-2 text-sm text-muted">{t.hint}</p>
     </header>
@@ -197,7 +197,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
         <h2 className="flex gap-2 font-semibold"><FileText className="size-5 shrink-0 text-muted" />{item.title}</h2>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={quiet} onClick={() => { setFormId(item.id); setTab("documents"); clearStatus(); }}>{t.open}</button>
-          <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.blank}</a>
+          {canManage && <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.blank}</a>}
         </div>
       </li>)}
     </ul> : <>
@@ -235,10 +235,10 @@ export function HrDocuments({ locale }: { locale: Locale }) {
           </label>
           <div className="flex flex-wrap gap-2"><button disabled={busy || confirmDelete} className={primary}>{t.saveCard}</button>
             <button type="button" disabled={busy} className={quiet} onClick={() => { setCardEditor(null); setConfirmDelete(false); }}>{t.cancel}</button>
-            {cardEditor === "edit" && card && !confirmDelete && <button type="button" disabled={busy}
+            {canManage && cardEditor === "edit" && card && !confirmDelete && <button type="button" disabled={busy}
               className={`${quiet} text-red-700`} onClick={() => { clearStatus(); setConfirmDelete(true); }}>{ft.remove}</button>}
           </div>
-          {confirmDelete && card && <div role="alert" className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+          {canManage && confirmDelete && card && <div role="alert" className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900">
             <p><strong>{card.name}</strong>. {ft.warning}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy} className="rounded-xl bg-red-700 px-3 py-2 font-semibold text-white disabled:opacity-50" onClick={deleteCard}>{ft.remove}</button>
@@ -260,7 +260,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
             <p className="text-xs text-muted">{t.photoHint}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={quiet} disabled={busy} onClick={() => openEditor("edit")}>{t.edit}</button>
-              {info?.hasPhoto && <button type="button" className={quiet} disabled={busy} onClick={removePhoto}>{t.remove}</button>}
+              {canManage && info?.hasPhoto && <button type="button" className={quiet} disabled={busy} onClick={removePhoto}>{t.remove}</button>}
             </div>
           </div>
         </div>}
@@ -278,7 +278,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} aria-pressed={formId === item.id} className={quiet} onClick={() => selectForm(item.id)}>{t.open}</button>
-                {draft && !editing && <>
+                {canManage && draft && !editing && <>
                   <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}`} download>{ft.download}</a>
                   <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
                 </>}
@@ -302,7 +302,7 @@ export function HrDocuments({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button className={primary} disabled={busy}>{t.draft}</button>
-          {saved && !local[key] && <>
+          {canManage && saved && !local[key] && <>
             <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}`} download>{ft.download}</a>
             <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
           </>}

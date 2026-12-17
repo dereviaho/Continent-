@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HR_FORMS } from "@/lib/hr-preview";
 import { ApiError, apiRoute, parseJson } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { HR_PHOTO_MAX, hrCommand, hrFieldsValid } from "@/lib/hr-documents";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   const org = session.organizationId;
   const q = req.nextUrl.searchParams;
   if (q.has("download")) {
+    if (session.role !== "owner") throw new ApiError(403, "forbidden");
     const form = HR_FORMS.find(({ id }) => id === q.get("download"));
     if (!form) throw new ApiError(404, "hr_form_not_found");
     let fields: Record<string, unknown> | null = null;
@@ -82,7 +84,7 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   }
   const [cards, restaurants] = await Promise.all([
     db.from("hr_employee_cards").select(columns).eq("organization_id", org).order("name").order("id").range(0, 999),
-    db.from("restaurants").select("id,name").eq("organization_id", org).order("name"),
+    (session.hrOwnerId ? createAdminClient() : db).from("restaurants").select("id,name").eq("organization_id", org).order("name"),
   ]);
   fail(cards.error);
   fail(restaurants.error);
@@ -108,7 +110,7 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
       throw new ApiError(422, "hr_invalid_photo");
     }
     const { error } = await db.from("hr_employee_photos").upsert({
-      organization_id: org, card_id: id, jpeg: "\\x" + jpeg.toString("hex"),
+      organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: id, jpeg: "\\x" + jpeg.toString("hex"),
     }, { onConflict: "organization_id,card_id" });
     fail(error);
     return { ok: true };
@@ -117,14 +119,14 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
   if (body.action === "create" || body.action === "edit") {
     const restaurant = body.workplace && body.workplace !== "accounting" ? body.workplace : null;
     if (restaurant) {
-      const { data, error } = await db.from("restaurants").select("id").eq("organization_id", org).eq("id", restaurant).maybeSingle();
+      const { data, error } = await (session.hrOwnerId ? createAdminClient() : db).from("restaurants").select("id").eq("organization_id", org).eq("id", restaurant).maybeSingle();
       fail(error);
       if (!data) throw new ApiError(422, "hr_invalid_workplace");
     }
     const values = { name: body.name, position: body.position, department: body.department,
       ...(body.workplace !== undefined && { restaurant_id: restaurant, is_accounting: body.workplace === "accounting" }) };
     const op = body.action === "create"
-      ? db.from("hr_employee_cards").insert({ ...values, organization_id: org })
+      ? db.from("hr_employee_cards").insert({ ...values, organization_id: org, owner_id: session.hrOwnerId ?? session.id })
       : db.from("hr_employee_cards").update(values).eq("organization_id", org).eq("id", body.card);
     const { data, error } = await op.select(columns).maybeSingle();
     fail(error);
@@ -132,6 +134,7 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     return { card: data };
   }
   if (body.action === "deleteCard") {
+    if (session.role !== "owner") throw new ApiError(403, "forbidden");
     const { data, error } = await db.from("hr_employee_cards").delete().eq("organization_id", org)
       .eq("id", body.card).select("id").maybeSingle();
     fail(error);
@@ -139,13 +142,14 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     return { ok: true };
   }
   if (body.action === "removePhoto") {
+    if (session.role !== "owner") throw new ApiError(403, "forbidden");
     const { error } = await db.from("hr_employee_photos").delete().eq("organization_id", org).eq("card_id", body.card);
     fail(error);
     return { ok: true };
   }
   if (!hrFieldsValid(body.form, body.fields)) throw new ApiError(422, "hr_invalid_fields");
   const op = body.revision === 0
-    ? db.from("hr_document_drafts").insert({ organization_id: org, card_id: body.card, form_key: body.form, fields: body.fields })
+    ? db.from("hr_document_drafts").insert({ organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: body.card, form_key: body.form, fields: body.fields })
     : db.from("hr_document_drafts").update({ fields: body.fields, revision: body.revision + 1 })
       .eq("organization_id", org).eq("card_id", body.card).eq("form_key", body.form).eq("revision", body.revision);
   const { data, error } = await op.select(draftColumns).maybeSingle();

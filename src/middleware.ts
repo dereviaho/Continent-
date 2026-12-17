@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { hrPathAllowed, isHrOnly } from "@/lib/hr-scope";
 
-const PUBLIC_PATHS = ["/login", "/setup", "/offline", "/api/auth/login", "/api/locale", "/api/telegram/webhook", "/api/setup", "/api/health"];
+const PUBLIC_PATHS = ["/login", "/hr-activate", "/api/hr-activate", "/setup", "/offline", "/api/auth/login", "/api/locale", "/api/telegram/webhook", "/api/setup", "/api/health"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -31,6 +32,14 @@ export async function middleware(request: NextRequest) {
   // Перевірка JWT на сервері Supabase (не лише локальне декодування cookie)
   const { data: { user } } = await supabase.auth.getUser();
 
+  if (user && isHrOnly(user.app_metadata) && !hrPathAllowed(path)) {
+    const restricted = path.startsWith("/api/")
+      ? NextResponse.json({ error: "forbidden" }, { status: 403 })
+      : NextResponse.redirect(new URL("/documentation", request.url));
+    for (const c of response.cookies.getAll()) restricted.cookies.set(c);
+    restricted.headers.set("Cache-Control", "private, no-store");
+    return restricted;
+  }
   if (!user && !isPublic) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });

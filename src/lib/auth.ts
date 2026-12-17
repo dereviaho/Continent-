@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { can, type Capability, type Role } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isHrOnly } from "@/lib/hr-scope";
 
 export interface SessionUser {
   id: string;
@@ -14,6 +15,7 @@ export interface SessionUser {
   organizationName: string;
   isDemoOrg: boolean;
   role: Role;
+  hrOwnerId?: string;
   restaurantIds: string[]; // для restaurant_admin — призначені ресторани
 }
 
@@ -25,7 +27,15 @@ type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
  * Профіль, організація та роль користувача з БД.
  * no_access — профіль не вдалося прочитати (немає прав на таблиці / RLS / немає запису в users).
  */
-export async function loadProfile(supabase: ServerSupabase, userId: string): Promise<{ status: SessionStatus; session: SessionUser | null }> {
+export async function loadProfile(supabase: ServerSupabase, userId: string, authUser?: { email?: string; app_metadata?: Record<string, unknown> }): Promise<{ status: SessionStatus; session: SessionUser | null }> {
+  if (isHrOnly(authUser?.app_metadata)) {
+    const { data: access, error } = await supabase.from("hr_document_access")
+      .select("organization_id,owner_id,display_name").eq("grantee_id", userId).eq("enabled", true).maybeSingle();
+    if (error || !access) return { status: "no_access", session: null };
+    return { status: "ok", session: { id: userId, email: authUser?.email ?? "", fullName: access.display_name,
+      locale: "uk", organizationId: access.organization_id, organizationName: "Continent Control",
+      isDemoOrg: false, role: "hr_editor", hrOwnerId: access.owner_id, restaurantIds: [] } };
+  }
   const { data: profile, error } = await supabase
     .from("users")
     .select("id, email, full_name, locale, is_active, organization_id, organizations!users_organization_id_fkey(name, is_demo), user_roles(role), restaurant_users(restaurant_id)")
@@ -64,7 +74,7 @@ export const getSessionState = cache(async (): Promise<{ status: SessionStatus; 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { status: "anonymous", session: null };
-  return loadProfile(supabase, user.id);
+  return loadProfile(supabase, user.id, user);
 });
 
 /** Поточна сесія або null. */
