@@ -13,10 +13,20 @@ export function isValidUkrainianIban(value: string): boolean {
   return remainder === 1;
 }
 
+export function normalizeSupplierIban(value: string): string {
+  return value.replace(/\s/g, "").toUpperCase();
+}
+
+/** Never put an invalid OCR candidate into the editable payment field. */
+export function recognizedSupplierIban(value: string | null | undefined): string {
+  const iban = normalizeSupplierIban(value ?? "");
+  return isValidUkrainianIban(iban) ? iban : "";
+}
+
 const recipientName = z.string().trim().max(300).transform((value) => value || null).nullable().optional();
 const recipientEdrpou = z.string().trim().refine((value) => value === "" || /^(?:[0-9]{8}|[0-9]{10})$/.test(value),
   { message: "recipient_edrpou_invalid" }).transform((value) => value || null).nullable().optional();
-const supplierIban = z.string().max(100).transform((value) => value.replace(/[\s\u00a0\u202f]/g, "").toUpperCase() || null)
+const supplierIban = z.string().max(100).transform((value) => normalizeSupplierIban(value) || null)
   .refine((value) => value === null || isValidUkrainianIban(value), { message: "supplier_iban_invalid" }).nullable().optional();
 
 const optionalDiscountPercent = optionalDecimal.refine((v) => v === null || Number(v) <= 100, { message: "invalid_number" });
@@ -59,6 +69,7 @@ export const confirmSchema = z.object({
   recipient_name: recipientName,
   recipient_edrpou: recipientEdrpou,
   supplier_iban: supplierIban,
+  cash_purchase: z.boolean().optional(),
   invoice_number: z.string().trim().min(1).max(100),
   invoice_date: isoDate,
   subtotal: optionalDecimal,

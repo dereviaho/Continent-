@@ -13,7 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", rateLimit: { limit: 60, windowSec: 300, key: "confirm" } }, async (req, { params, session }) => {
   const id = uuid.parse(params.id);
   const body = await parseJson(req, confirmSchema);
-  const edrpouRaw = body.supplier.edrpou?.replace(/\D/g, "") ?? "";
+  const edrpouRaw = body.cash_purchase ? "" : body.supplier.edrpou?.replace(/\D/g, "") ?? "";
   const edrpou = normalizeEdrpou(edrpouRaw);
   if (edrpouRaw && !edrpou) throw new ApiError(422, "edrpou_invalid");
 
@@ -49,6 +49,7 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
     p_invoice_id: id,
     p_expected_version: body.version,
     p_data: {
+      ...(body.cash_purchase === undefined ? {} : { cash_purchase: body.cash_purchase }),
       supplier: { id: body.supplier.id ?? null, name: body.supplier.name, edrpou },
       ...(body.supplier_legal_type === undefined ? {} : { supplier_legal_type: body.supplier_legal_type }),
       ...(body.recipient_legal_type === undefined ? {} : { recipient_legal_type: body.recipient_legal_type }),

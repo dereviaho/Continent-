@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmSchema, isValidUkrainianIban } from "@/lib/validation/invoice";
+import { confirmSchema, isValidUkrainianIban, recognizedSupplierIban } from "@/lib/validation/invoice";
 
 const validIban = "UA213223130000026007233566001";
 const fixture = {
@@ -28,6 +28,15 @@ describe("invoice legal details", () => {
       .toMatchObject({ recipient_name: null, recipient_edrpou: null, supplier_iban: null });
     expect(confirmSchema.safeParse({ ...fixture, recipient_edrpou: "123456789", supplier_iban: "UA123" }).success).toBe(false);
   });
+  it("lets a cash invoice confirm without IBAN, including after invalid OCR", () => {
+    for (const raw of [null, undefined, "", "12345678", validIban.slice(0, -1) + "2"]) {
+      expect(recognizedSupplierIban(raw)).toBe("");
+      expect(confirmSchema.parse({ ...fixture, cash_purchase: true, supplier: { name: "Fixture supplier", edrpou: null }, supplier_iban: recognizedSupplierIban(raw) || null, recipient_edrpou: null })).toMatchObject({ cash_purchase: true, supplier_iban: null, recipient_edrpou: null });
+    }
+    expect(recognizedSupplierIban("ua21 3223130000026007233566001")).toBe(validIban);
+    expect(confirmSchema.safeParse({ ...fixture, supplier_iban: "UA123" }).success).toBe(false);
+  });
+
   it("observes independent FOP/TOV choices for recipient and supplier", () => {
     expect(confirmSchema.parse({ ...fixture, supplier_legal_type: "fop", recipient_legal_type: "tov" }))
       .toMatchObject({ supplier_legal_type: "fop", recipient_legal_type: "tov" });
