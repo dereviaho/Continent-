@@ -13,8 +13,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/";
   // Профіль доступний — одразу в застосунок. Вхід є, але профіль недоступний — показуємо причину й завершуємо сесію.
-  const { status } = await getSessionState();
-  if (status === "ok") redirect(next);
+  const { status, session } = await getSessionState();
+  if (status === "ok") redirect(session?.role === "hr_editor" ? "/documentation" : next);
   const blocked = status === "anonymous" ? null : status;
   // Демо-кнопки та пароль — лише в демо-середовищі
   const demo = env.demoMode && env.demoPassword
