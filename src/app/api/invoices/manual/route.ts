@@ -20,6 +20,9 @@ export const POST = apiRoute({ capability: "uploadInvoices", rateLimit: { limit:
     idempotency_key: body.idempotency_key,
   }).select("id").single();
   if (error || !data) throw new ApiError(403, "forbidden");
-  await createAdminClient().from("invoices").update({ status: "pending_review", recognition: { manual: true } }).eq("id", data.id);
+  const { error: updateError } = await createAdminClient().from("invoices")
+    .update({ status: "pending_review", recognition: { manual: true }, cash_purchase: true })
+    .eq("organization_id", session.organizationId).eq("id", data.id);
+  if (updateError) throw new ApiError(500, "manual_draft_unavailable");
   return { invoice_id: data.id };
 });

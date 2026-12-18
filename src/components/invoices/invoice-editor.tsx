@@ -11,6 +11,7 @@ import { api, ClientApiError, errorText } from "@/lib/client-api";
 import { checkInvoiceMath, discountedInvoiceTotal, discountedLineTotal, hasInvoiceDiscount, type MathIssue } from "@/lib/invoice-math";
 import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
+import { manualInvoiceTotal, prepareManualLines } from "@/lib/manual-invoice";
 import { normalizeUnit } from "@/lib/normalize";
 import { isValidUkrainianIban, normalizeSupplierIban } from "@/lib/validation/invoice";
 import { createProfitMatcher, profitName, searchProfit, type ProfitEntry } from "@/lib/profit-match";
@@ -67,7 +68,7 @@ const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "ба
 const QUICK_UNITS = ["шт", "кг", "л"] as const;
 const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
-export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false }: {
+export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false, manualDefaults }: {
   invoiceId: string;
   version: number;
   initial: EditorInitial;
@@ -81,6 +82,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   profitAliases?: readonly InvoiceProfitAlias[];
   profitAliasSupplierId?: string | null;
   requirePhotoReview?: boolean;
+  manualDefaults?: { invoiceNumber: string; invoiceDate: string };
 }) {
   const { t } = useT();
   const toast = useToast();
@@ -104,10 +106,6 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   const [dupOf, setDupOf] = useState<string | null>(null);
   const defaultCat = categories.find((c) => c.code === "other")?.id ?? "";
 
-  const mathIssues: MathIssue[] = useMemo(
-    () => checkInvoiceMath(s, tolerance),
-    [s, tolerance],
-  );
   const matchProfit = useMemo(() => createProfitMatcher(profitCatalogue), [profitCatalogue]);
   const catalogueEntries = useMemo(() => new Map(profitCatalogue.map((x) => [x.code, x])), [profitCatalogue]);
   const aliasMap = useMemo(() => {
@@ -133,9 +131,15 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   const reviewedCodes = JSON.stringify(profitCodes);
   const needsReview = requirePhotoReview && (reviewedForm?.form !== s || reviewedForm.codes !== reviewedCodes);
   const calculatedTotal = discountedInvoiceTotal(s);
+  const manualLines = useMemo(() => manualDefaults ? prepareManualLines(s.items) : null, [manualDefaults, s.items]);
+  const manualAmounts = useMemo(() => new Map(manualLines?.map(({ index, lineTotal }) => [index, lineTotal])), [manualLines]);
+  const manualMath = manualLines ? { ...s, items: manualLines.map(({ item, lineTotal }) => ({ ...item, line_total: lineTotal })) } : null;
+  const manualTotal = manualMath ? manualInvoiceTotal(manualMath) : "";
+  const mathIssues: MathIssue[] = checkInvoiceMath(manualMath ? { ...manualMath, total_amount: s.total_amount.trim() || manualTotal } : s, tolerance);
+  const manualCash = Boolean(manualDefaults && s.cashPurchase);
   const profitResults = useMemo(() => searchProfit(profitQuery, profitCatalogue), [profitCatalogue, profitQuery]);
   const packaging = new Set(["пл", "шт", "уп", "ящ", "бан", "пач"]);
-  const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch" || i.code === "line_discount_invalid").map((i) => (i as { line: number }).line));
+  const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch" || i.code === "line_discount_invalid").map((i) => { const n = (i as { line: number }).line; return (manualLines?.[n - 1]?.index ?? (n - 1)) + 1; }));
 
   const doubt = (conf: number | undefined, value: string | null | undefined) => conf !== undefined && (conf < LOW_CONF || !value);
   const cashHiddenDetails = new Set(["supplier_edrpou", "supplier_legal_type", "supplier_iban", "recipient_legal_type", "recipient_name", "recipient_edrpou"]);
@@ -158,6 +162,11 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
       toast(`${t("inv.editReason")}: ${t("common.required")}`, "error");
       return;
     }
+    const submissionLines = manualLines ?? s.items.map((item, index) => ({ item, index, lineTotal: item.line_total }));
+    if (manualDefaults && (!submissionLines.length || submissionLines.some(({ item }) =>
+      !item.name_raw.trim() || !item.quantity.trim() || !item.unit_price.trim()))) {
+      toast(t("inv.manualLineRequired"), "error"); return;
+    }
     const iban = s.cashPurchase ? "" : normalizeSupplierIban(s.supplier_iban);
     if (iban && !isValidUkrainianIban(iban)) { toast(t("err.supplier_iban_invalid"), "error"); return; }
     if (!s.cashPurchase && s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
@@ -174,19 +183,19 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           recipient_legal_type: s.cashPurchase ? null : s.recipient_legal_type || null,
           recipient_name: s.cashPurchase ? null : s.recipient_name.trim() || null,
           recipient_edrpou: s.cashPurchase ? null : s.recipient_edrpou || null,
-          invoice_number: s.invoice_number,
-          invoice_date: s.invoice_date,
+          invoice_number: s.invoice_number.trim() || manualDefaults?.invoiceNumber || "",
+          invoice_date: s.invoice_date || manualDefaults?.invoiceDate || "",
           subtotal: s.subtotal || null,
           discount_amount: s.discount_amount || null,
           discount_percent: s.discount_percent || null,
           vat_amount: s.vat_amount || null,
-          total_amount: s.total_amount,
+          total_amount: s.total_amount.trim() || manualTotal,
           vat_rate: s.vat_rate || null,
           prices_include_vat: s.prices_include_vat,
           due_date: s.due_date || null,
           review_comment: s.review_comment || null,
           edit_reason: mode === "edit" ? editReason : null,
-          items: s.items.map((it, i) => ({
+          items: submissionLines.map(({ item: it, index: i, lineTotal }) => ({
             name_raw: it.name_raw,
             product_id: it.product.product_id,
             ...(mode === "edit" && it.savedLineProfitCode === undefined && it.chosenProfitCode === undefined ? {} : { line_profit_code: profitCodes[i] }),
@@ -195,7 +204,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
             quantity: it.quantity,
             unit: it.unit,
             unit_price: it.unit_price,
-            line_total: it.line_total,
+            line_total: lineTotal,
             discount_amount: it.discount_amount || null,
             discount_percent: it.discount_percent || null,
             vat_rate: it.vat_rate || null,
@@ -253,7 +262,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
       {/* Реквізити */}
       <div className="grid gap-3 rounded-[var(--radius-card)] border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label={t("inv.supplier")} className="sm:col-span-2">
-          <Input list="suppliers-list" value={s.supplier.name} doubt={doubt(s.conf.supplier_name, s.supplier.name)} onChange={(e) => chooseSupplier(e.target.value)} required />
+          <Input list="suppliers-list" value={s.supplier.name} doubt={doubt(s.conf.supplier_name, s.supplier.name)} onChange={(e) => chooseSupplier(e.target.value)} required={!manualCash} placeholder={manualCash ? t("inv.manualSupplierOptional") : undefined} />
           <datalist id="suppliers-list">{suppliers.map((x) => <option key={x.id} value={x.name}>{x.edrpou ?? ""}</option>)}</datalist>
         </Field>
         <div className="sm:col-span-2 lg:col-span-4">
@@ -302,7 +311,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
         </Field>
         </>) : null}
         <Field label={t("inv.number")}>
-          <Input value={s.invoice_number} doubt={doubt(s.conf.invoice_number, s.invoice_number)} onChange={(e) => setS({ ...s, invoice_number: e.target.value })} required />
+          <Input value={s.invoice_number} doubt={doubt(s.conf.invoice_number, s.invoice_number)} onChange={(e) => setS({ ...s, invoice_number: e.target.value })} required={!manualDefaults} placeholder={manualDefaults ? t("inv.manualNumberHint") : undefined} />
         </Field>
         <Field label={t("inv.date")}>
           <Input type="date" value={s.invoice_date} doubt={doubt(s.conf.invoice_date, s.invoice_date)} onChange={(e) => setS({ ...s, invoice_date: e.target.value })} required />
@@ -326,7 +335,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           <Input inputMode="decimal" value={s.vat_amount} doubt={doubt(s.conf.vat_amount, s.vat_amount)} onChange={(e) => setS({ ...s, vat_amount: e.target.value })} />
         </Field>
         <Field label={t("inv.grandTotal")}>
-          <Input inputMode="decimal" value={s.total_amount} doubt={doubt(s.conf.total_amount, s.total_amount) || !s.total_amount} className="font-semibold" onChange={(e) => setS({ ...s, total_amount: e.target.value })} required />
+          <Input inputMode="decimal" value={s.total_amount} placeholder={manualTotal || undefined} doubt={doubt(s.conf.total_amount, s.total_amount) || (!s.total_amount && !manualTotal)} className="font-semibold" onChange={(e) => setS({ ...s, total_amount: e.target.value })} required={!manualDefaults} />
         </Field>
         <Field label={t("inv.vatRate")}>
           <Input inputMode="decimal" value={s.vat_rate} onChange={(e) => setS({ ...s, vat_rate: e.target.value })} />
@@ -414,7 +423,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
               </div>
               <div className="col-span-10 sm:col-span-3">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.lineTotal")}</span>
-                <Input inputMode="decimal" value={it.line_total} doubt={doubt(it.conf.line_total, it.line_total)} onChange={(e) => setItem(i, { line_total: e.target.value })} className={cn("h-9 font-medium", lineIssues.has(i + 1) && "border-up")} />
+                <Input inputMode="decimal" value={it.line_total} placeholder={manualAmounts.get(i) || undefined} doubt={doubt(it.conf.line_total, it.line_total)} onChange={(e) => setItem(i, { line_total: e.target.value })} className={cn("h-9 font-medium", lineIssues.has(i + 1) && "border-up")} />
               </div>
               <details className="col-span-12 rounded-lg border border-line p-2" open={hasInvoiceDiscount(it) || undefined}>
                 <summary className="cursor-pointer text-xs font-medium">{t("inv.lineDiscount")}</summary>

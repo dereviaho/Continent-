@@ -22,6 +22,7 @@ import { env, isAiConfigured } from "@/lib/env";
 import type { ProfitEntry } from "@/lib/profit-match";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
+import { isManualInvoice, manualInvoiceDefaults } from "@/lib/manual-invoice";
 import { normalizeSupplierIban, recognizedSupplierIban } from "@/lib/validation/invoice";
 
 type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
@@ -101,6 +102,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   // Початкові дані редактора
   const legalType = (s: unknown): "" | "fop" | "tov" => s === "fop" || s === "tov" ? s : "";
   const legalLabel = (s: unknown) => s === "fop" ? t("inv.legalFop") : s === "tov" ? t("inv.legalTov") : "";
+  const manualEntry = isManualInvoice(rec, Boolean(files?.length));
+  const manualDefaults = manualEntry ? manualInvoiceDefaults(id, inv.created_at) : undefined;
   const fromRecognition = (): EditorInitial => {
     const x = rec?.extraction;
     const matches = rec?.matches ?? [];
@@ -129,12 +132,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     const known = profitAliasSupplierId ? sups.find((s) => s.id === profitAliasSupplierId) : null;
     return {
       supplier: { id: known?.id ?? null, name: known?.name ?? v(x?.supplier_name), edrpou: v(x?.supplier_edrpou) || known?.edrpou || "" },
+      ...(manualDefaults && { cashPurchase: true }),
       supplier_legal_type: legalType(x?.supplier_legal_type?.value),
       supplier_iban: iban,
       rejectedSupplierIban: Boolean(normalizeSupplierIban(x?.supplier_iban?.value ?? "") && !iban),
       recipient_legal_type: legalType(x?.recipient_legal_type?.value),
       recipient_name: v(x?.recipient_name), recipient_edrpou: v(x?.recipient_edrpou),
-      invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date), subtotal: v(x?.subtotal), discount_amount: v(x?.discount_amount), discount_percent: v(x?.discount_percent), vat_amount: v(x?.vat_amount),
+      invoice_number: v(x?.invoice_number), invoice_date: v(x?.invoice_date) || manualDefaults?.invoiceDate || "", subtotal: v(x?.subtotal), discount_amount: v(x?.discount_amount), discount_percent: v(x?.discount_percent), vat_amount: v(x?.vat_amount),
       total_amount: v(x?.total_amount), vat_rate: v(x?.vat_rate), prices_include_vat: x?.prices_include_vat?.value ?? true,
       due_date: inv.due_date ?? "", review_comment: inv.review_comment ?? "",
       items: editorItems.length ? editorItems : [{ key: "n0", name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", package_unit: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: otherCat, conf: {} }],
@@ -306,7 +310,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <>
                   <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
                   <InvoiceEditor key={`${status}:${inv.version}`} invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
-                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} profitAliases={profitAliases} profitAliasSupplierId={profitAliasSupplierId} requirePhotoReview={Boolean(files?.length)} />
+                    canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} profitAliases={profitAliases} profitAliasSupplierId={profitAliasSupplierId} requirePhotoReview={Boolean(files?.length)} manualDefaults={manualDefaults} />
                 </>
               ) : null}
             </div>
