@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, FileUp, Image as ImageIcon, Loader2, PencilLine, Trash2, Upload, FileText } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ArrowLeftRight, Camera, FileUp, Image as ImageIcon, Loader2, PencilLine, Trash2, Upload, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
@@ -11,7 +12,9 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { MAX_FILES, MAX_FILE_BYTES, resolveDeclaredMime } from "@/lib/files";
 import { CameraCapture } from "./camera-capture";
 
-export function InvoiceUploader({ restaurants, compact, recognitionAvailable }: { restaurants: { id: string; name: string }[]; compact?: boolean; recognitionAvailable: boolean }) {
+const Transfers = dynamic(() => import("./transfers").then((module) => module.Transfers));
+
+export function InvoiceUploader({ restaurants, compact, recognitionAvailable, transfer }: { transfer?: { id: string; month: string }; restaurants: { id: string; name: string }[]; compact?: boolean; recognitionAvailable: boolean }) {
   const { t } = useT();
   const toast = useToast();
   const router = useRouter();
@@ -19,6 +22,7 @@ export function InvoiceUploader({ restaurants, compact, recognitionAvailable }: 
   const [files, setFiles] = useState<File[]>([]);
   const [restaurantId, setRestaurantId] = useState(restaurants.length === 1 ? restaurants[0].id : "");
   const [busy, setBusy] = useState(false);
+  const [showTransfers, setShowTransfers] = useState(Boolean(transfer));
   const [camera, setCamera] = useState(false);
   const [previews, setPreviews] = useState<string[]>([]);
   const keyRef = useRef(newIdempotencyKey());
@@ -95,10 +99,11 @@ export function InvoiceUploader({ restaurants, compact, recognitionAvailable }: 
         </Button>
       ) : (
         <div className="rounded-2xl border border-line bg-white p-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <ChooserButton icon={<Camera className="size-6" />} label={t("staff.takePhoto")} onClick={() => setCamera(true)} />
             <ChooserButton icon={<ImageIcon className="size-6" />} label={t("staff.fromGallery")} onClick={() => galleryInput.current?.click()} />
-            <ChooserButton icon={<FileUp className="size-6" />} label={t("staff.uploadFile")} onClick={() => fileInput.current?.click()} />
+            <ChooserButton icon={<PencilLine className="size-6" />} label={t("upload.manual")} onClick={manual} disabled={busy || !restaurantId} />
+            <ChooserButton icon={<ArrowLeftRight className="size-6" />} label={t("transfer.title")} onClick={() => setShowTransfers(!showTransfers)} expanded={showTransfers} />
           </div>
           <p className="mt-3 text-xs text-muted">{t("upload.hint")}</p>
 
@@ -138,12 +143,14 @@ export function InvoiceUploader({ restaurants, compact, recognitionAvailable }: 
               {busy ? <Loader2 className="animate-spin" /> : <Upload />}
               {busy ? t("upload.sending") : t(recognitionAvailable ? "upload.send" : "upload.savePhoto")}
             </Button>
-            <Button size="lg" variant="ghost" disabled={busy || !restaurantId} onClick={manual}>
-              <PencilLine /> {t("upload.manual")}
+            <Button size="lg" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}>
+              <FileUp /> {t("staff.uploadFile")}
             </Button>
           </div>
         </div>
       )}
+
+      {showTransfers && <Transfers onClose={() => setShowTransfers(false)} focusTransfer={transfer} />}
 
       {camera ? (
         <CameraCapture
@@ -156,9 +163,9 @@ export function InvoiceUploader({ restaurants, compact, recognitionAvailable }: 
   );
 }
 
-function ChooserButton({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+function ChooserButton({ icon, label, onClick, disabled, expanded }: { icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean; expanded?: boolean }) {
   return (
-    <button onClick={onClick} className="flex flex-col items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-2 py-4 text-center text-xs font-medium transition hover:border-graphite/30 hover:bg-white">
+    <button type="button" disabled={disabled} aria-expanded={expanded} onClick={onClick} className="disabled:opacity-50 flex flex-col items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-2 py-4 text-center text-xs font-medium transition hover:border-graphite/30 hover:bg-white">
       {icon}
       {label}
     </button>
