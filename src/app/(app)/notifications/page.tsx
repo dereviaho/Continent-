@@ -26,6 +26,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             {data.map((n) => {
               const Icon = ICONS[n.type as keyof typeof ICONS] ?? Bell;
               const unread = !n.read_at;
+              const stockTransfer = (n.data as { kind?: string } | null)?.kind === "stock_transfer";
               return (
                 <li key={n.id} className={cn(unread && "bg-canvas/70")}>
                   <NotificationLink id={n.id} href={(n.data as { url?: string } | null)?.url ?? null} unread={unread}>
@@ -35,7 +36,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <div className={cn("text-sm", unread ? "font-semibold" : "font-medium")}>{t(`notif.${n.type}`)}</div>
+                          <div className={cn("text-sm", unread ? "font-semibold" : "font-medium")}>{t(stockTransfer ? "notif.stockTransfer" : `notif.${n.type}`)}</div>
                           <div className="shrink-0 text-xs text-muted">{formatDateTime(n.created_at, locale)}</div>
                         </div>
                         <pre className="mt-1 whitespace-pre-wrap font-sans text-sm text-muted">{n.body}</pre>
