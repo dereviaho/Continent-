@@ -245,7 +245,7 @@ export const messages = {
   "inv.itemName": ["Найменування", "Наименование", "Item name"],
   "inv.qty": ["Кількість", "Количество", "Qty"],
   "inv.unit": ["Од.", "Ед.", "Unit"],
-  "inv.quickUnits": ["Одиниця кількості", "Единица количества", "Quantity unit"],
+  "inv.packagingDetails": ["Дані про упаковку", "Данные об упаковке", "Packaging details"],
   "inv.price": ["Ціна за од.", "Цена за ед.", "Unit price"],
   "inv.lineDiscount": ["Знижка на позицію", "Скидка на позицию", "Line discount"],
   "inv.documentDiscount": ["Знижка на всю накладну", "Скидка на всю накладную", "Invoice discount"],

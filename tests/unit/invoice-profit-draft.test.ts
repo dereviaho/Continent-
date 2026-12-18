@@ -42,12 +42,15 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
   expect(fields[1]).toContain('value="142206" selected=""');
   expect(fields[2]).toContain('value="" selected=""');
   expect(fields[2]).toContain('value="880058"');
-  const unitGroups = [...markup.matchAll(/role="group" aria-label="inv.quickUnits"[^>]*>(.*?)<\/div>/g)].map((m) => m[1]);
-  expect(unitGroups).toHaveLength(3);
-  expect(unitGroups[0]).toMatch(/aria-pressed="true"[^>]*>кг<\/button>/);
-  expect(unitGroups[0]).toMatch(/aria-pressed="false"[^>]*>шт<\/button>/);
-  expect(unitGroups[2]).toMatch(/aria-pressed="true"[^>]*>шт<\/button>/);
-  expect(markup).toContain("inv.pieceCapacity");
+  const unitFields = [...markup.matchAll(/<select[^>]*aria-label="inv.unit"[^>]*>(.*?)<\/select>/g)].map((m) => m[1]);
+  expect(unitFields).toHaveLength(3);
+  for (const options of unitFields) {
+    expect([...options.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(["кг", "л", "шт"]);
+  }
+  expect(unitFields[0]).toContain('value="кг" selected=""');
+  expect(unitFields[2]).toContain('value="шт" selected=""');
+  expect(markup.match(/aria-label="inv.qty"/g)).toHaveLength(3);
+  expect(markup).not.toContain("inv.pieceCapacity");
   expect(markup).toMatch(/aria-label="inv.qty"[^>]*value="4"/);
   expect(markup).toContain("inv.photoReviewChecked");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*?inv.confirm<\/button>/);
@@ -76,6 +79,9 @@ it("prefills a learned code only for the same supplier, item and pack", () => {
   };
   expect(render("supplier-1","750")).toContain('value="0200" selected=""');
   expect(render("supplier-1","750")).toContain("inv.profitRemembered");
+  expect(render("supplier-1","750")).toContain('value="пл" selected=""');
+  expect(render("supplier-1","750")).toContain("inv.packagingDetails");
+  expect(render("supplier-1","750")).toContain('value="750"');
   expect(render("supplier-2","750")).not.toContain('value="0200" selected=""');
   expect(render("supplier-1","500")).not.toContain('value="0200" selected=""');
 });

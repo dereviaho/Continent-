@@ -31,15 +31,15 @@ const attachmentText = {
   uk: { heading: "Фото документів", kind: "Тип документа", sanitary: "Санітарна книжка", other: "Інший документ",
     name: "Назва або номер сторінки", add: "Додати фото", open: "Відкрити фото", empty: "Фото документів ще немає.",
     hint: "Додавайте сторінки по одній. Фото зберігаються у картці співробітника окремо від чернеток Word та Excel.",
-    nameRequired: "Вкажіть назву документа.", page: "Фото", addForForm: "Прикріпити фото" },
+    sanitaryEmpty: "Ще немає фото", capture: "Сфотографувати сторінку", nameRequired: "Вкажіть назву документа.", page: "Фото", addForForm: "Прикріпити фото" },
   ru: { heading: "Фото документов", kind: "Тип документа", sanitary: "Санитарная книжка", other: "Другой документ",
     name: "Название или номер страницы", add: "Добавить фото", open: "Открыть фото", empty: "Фото документов пока нет.",
     hint: "Добавляй страницы по одной. Фото хранятся в карточке сотрудника отдельно от черновиков Word и Excel.",
-    nameRequired: "Укажи название документа.", page: "Фото", addForForm: "Прикрепить фото" },
+    sanitaryEmpty: "Фото пока нет", capture: "Сфотографировать страницу", nameRequired: "Укажи название документа.", page: "Фото", addForForm: "Прикрепить фото" },
   en: { heading: "Document photos", kind: "Document type", sanitary: "Sanitary booklet", other: "Other document",
     name: "Title or page number", add: "Add photo", open: "Open photo", empty: "No document photos yet.",
     hint: "Add one page at a time. Photos are stored in the employee card separately from Word and Excel drafts.",
-    nameRequired: "Enter a document title.", page: "Photo", addForForm: "Attach photo" },
+    sanitaryEmpty: "No photos yet", capture: "Take page photo", nameRequired: "Enter a document title.", page: "Photo", addForForm: "Attach photo" },
 } as const;
 
 type CardInfo = { drafts: HrDraft[]; hasPhoto: boolean; attachments?: HrAttachment[] };
@@ -90,6 +90,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
   const formPanel = useRef<HTMLFormElement>(null);
   const attachmentsPanel = useRef<HTMLElement>(null);
   const attachmentPicker = useRef<HTMLInputElement>(null);
+  const sanitaryCamera = useRef<HTMLInputElement>(null);
   const [attachmentType, setAttachmentType] = useState("sanitary");
   const [attachmentTitle, setAttachmentTitle] = useState("");
   const attachmentKinds = [...HR_FORMS.map(({ id, title }) => ({ id, title })),
@@ -128,6 +129,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
     setCardEditor(null); setConfirmDelete(false); clearStatus();
   }
   const info = detail?.id === selected ? detail : null;
+  const sanitaryPhotos = info?.attachments?.filter((file) => file.document_key === "sanitary") ?? [];
   const form = HR_FORMS.find(({ id }) => id === formId) ?? HR_FORMS[0];
   const key = `${selected}:${form.id}`;
   const saved = info?.drafts.find((doc) => doc.form_key === form.id);
@@ -181,13 +183,13 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
       setPhotoStamp(Date.now());
     }, t.saved);
   }
-  function attachDocumentPhoto(file?: File) {
+  function attachDocumentPhoto(file?: File, kind = attachmentType, title = attachmentTitle) {
     if (!card || !info || !file || busy) return;
-    if (attachmentType === "other" && !attachmentTitle.trim()) { setFailed(true); setStatus(at.nameRequired); return; }
+    if (kind === "other" && !title.trim()) { setFailed(true); setStatus(at.nameRequired); return; }
     if (file.size > HR_PHOTO_MAX) { setFailed(true); setStatus(t.tooLarge); return; }
     const body = new FormData();
     body.set("card", card.id); body.set("photo", file);
-    body.set("document_key", attachmentType); body.set("title", attachmentTitle.trim());
+    body.set("document_key", kind); body.set("title", title.trim());
     void mutate(async () => {
       const result = await call<{ attachment: HrAttachment }>(endpoint, { method: "POST", body });
       setDetail((old) => old?.id === card.id ? { ...old, attachments: [...(old.attachments ?? []), result.attachment] } : old);
@@ -328,6 +330,22 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
               </div>
             </li>;
           })}
+          <li className="space-y-2 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div>
+                <p className="font-medium">{at.sanitary}</p>
+                {!sanitaryPhotos.length && <p className="text-xs text-muted">{at.sanitaryEmpty}</p>}
+              </div>
+              <input key={card.id} ref={sanitaryCamera} type="file" className="hidden" accept="image/*" capture="environment"
+                aria-label={at.capture} onChange={(e) => { attachDocumentPhoto(e.target.files?.[0], "sanitary", ""); e.target.value = ""; }} />
+              <button type="button" className={quiet} disabled={busy} onClick={() => sanitaryCamera.current?.click()}>{at.capture}</button>
+            </div>
+            {sanitaryPhotos.length > 0 && <ul className="flex flex-wrap gap-2" aria-label={at.sanitary}>
+              {sanitaryPhotos.map((file, index) => <li key={file.id}>
+                <a className={`${quiet} inline-block`} href={`${endpoint}?attachment=${file.id}`} target="_blank" rel="noopener noreferrer">{file.title || `${at.page} ${index + 1}`}</a>
+              </li>)}
+            </ul>}
+          </li>
         </ul>
       </section>}
       {card && info && !cardEditor && <section ref={attachmentsPanel} className={`${panel} space-y-4 scroll-mt-4`}>
