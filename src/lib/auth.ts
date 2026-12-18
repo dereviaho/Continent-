@@ -52,6 +52,16 @@ export async function loadProfile(supabase: ServerSupabase, userId: string, auth
     return { status: "no_role", session: null };
   }
   const org = profile.organizations as unknown as { name: string; is_demo: boolean } | null;
+  let hrOwnerId: string | undefined;
+  if (role === "owner" && !org?.is_demo) {
+    const { data: shared, error: scopeError } = await supabase.from("hr_coowner_access")
+      .select("owner_id").eq("grantee_id", userId).eq("organization_id", profile.organization_id).maybeSingle();
+    if (scopeError) {
+      console.error("[auth] HR owner scope unavailable", { code: scopeError.code });
+      return { status: "no_access", session: null };
+    }
+    hrOwnerId = shared?.owner_id;
+  }
   return {
     status: "ok",
     session: {
@@ -63,6 +73,7 @@ export async function loadProfile(supabase: ServerSupabase, userId: string, auth
       organizationName: org?.name ?? "",
       isDemoOrg: org?.is_demo ?? false,
       role,
+      hrOwnerId,
       restaurantIds: ((profile.restaurant_users ?? []) as { restaurant_id: string }[]).map((r) => r.restaurant_id),
     },
   };

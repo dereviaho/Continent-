@@ -6,13 +6,13 @@ export type HrEmployeeDirectoryRow = {
   id: string; name: string; email: string | null; enabled: boolean; status: ReturnType<typeof hrDirectoryStatus>;
 };
 
-export async function loadHrEmployeeDirectory(session: { role: string; id: string; organizationId: string }): Promise<HrEmployeeDirectoryRow[] | null> {
+export async function loadHrEmployeeDirectory(session: { role: string; id: string; organizationId: string; hrOwnerId?: string }): Promise<HrEmployeeDirectoryRow[] | null> {
   if (session.role !== "owner") return [];
   try {
     const admin = createAdminClient();
     const { data, error } = await admin.from("hr_document_access")
       .select("grantee_id,display_name,enabled").eq("organization_id", session.organizationId)
-      .eq("owner_id", session.id).order("display_name");
+      .eq("owner_id", session.hrOwnerId ?? session.id).order("display_name");
     if (error) return null;
     return await Promise.all((data ?? []).map(async (grant) => {
       const identity = await admin.auth.admin.getUserById(grant.grantee_id);

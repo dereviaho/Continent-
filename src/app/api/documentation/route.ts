@@ -98,7 +98,7 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   }
   const [cards, restaurants] = await Promise.all([
     db.from("hr_employee_cards").select(columns).eq("organization_id", org).order("name").order("id").range(0, 999),
-    (session.hrOwnerId ? createAdminClient() : db).from("restaurants").select("id,name").eq("organization_id", org).order("name"),
+    (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id,name").eq("organization_id", org).order("name"),
   ]);
   fail(cards.error);
   fail(restaurants.error);
@@ -146,7 +146,7 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
   if (body.action === "create" || body.action === "edit") {
     const restaurant = body.workplace && body.workplace !== "accounting" ? body.workplace : null;
     if (restaurant) {
-      const { data, error } = await (session.hrOwnerId ? createAdminClient() : db).from("restaurants").select("id").eq("organization_id", org).eq("id", restaurant).maybeSingle();
+      const { data, error } = await (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id").eq("organization_id", org).eq("id", restaurant).maybeSingle();
       fail(error);
       if (!data) throw new ApiError(422, "hr_invalid_workplace");
     }

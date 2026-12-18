@@ -15,7 +15,7 @@ export const POST = apiRoute<{ id: string }>({ capability: "manageEmployees", ra
   const admin = createAdminClient();
   const scoped = () => admin.from("hr_document_access");
   const { data: grant, error } = await scoped().select("grantee_id,enabled").eq("organization_id", session.organizationId)
-    .eq("owner_id", session.id).eq("grantee_id", id).maybeSingle();
+    .eq("owner_id", session.hrOwnerId ?? session.id).eq("grantee_id", id).maybeSingle();
   if (error) throw new ApiError(503, "hr_management_unavailable");
   if (!grant) throw new ApiError(404, "hr_grant_not_found");
   const identity = await admin.auth.admin.getUserById(id);
@@ -33,7 +33,7 @@ export const POST = apiRoute<{ id: string }>({ capability: "manageEmployees", ra
   const enabled = input.action === "enable";
   if (grant.enabled === enabled) return { enabled };
   const updated = await scoped().update({ enabled }).eq("organization_id", session.organizationId)
-    .eq("owner_id", session.id).eq("grantee_id", id).eq("enabled", grant.enabled).select("enabled").maybeSingle();
+    .eq("owner_id", session.hrOwnerId ?? session.id).eq("grantee_id", id).eq("enabled", grant.enabled).select("enabled").maybeSingle();
   if (updated.error) throw new ApiError(503, "hr_management_unavailable");
   if (!updated.data || updated.data.enabled !== enabled) throw new ApiError(409, "hr_access_changed");
   return { enabled };
