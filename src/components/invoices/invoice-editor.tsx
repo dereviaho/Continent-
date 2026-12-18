@@ -64,8 +64,7 @@ export interface EditorInitial {
   conf: Partial<Record<"supplier_name" | "supplier_edrpou" | "supplier_legal_type" | "supplier_iban" | "recipient_legal_type" | "recipient_name" | "recipient_edrpou" | "invoice_number" | "invoice_date" | "subtotal" | "discount_amount" | "discount_percent" | "vat_amount" | "total_amount", number>>;
 }
 
-const UNITS = ["кг", "г", "л", "мл", "шт", "уп", "ящ", "пл", "бан", "пач"];
-const QUICK_UNITS = ["шт", "кг", "л"] as const;
+const QUANTITY_UNITS = ["кг", "л", "шт"];
 const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
 export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false, manualDefaults }: {
@@ -138,7 +137,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   const mathIssues: MathIssue[] = checkInvoiceMath(manualMath ? { ...manualMath, total_amount: s.total_amount.trim() || manualTotal } : s, tolerance);
   const manualCash = Boolean(manualDefaults && s.cashPurchase);
   const profitResults = useMemo(() => searchProfit(profitQuery, profitCatalogue), [profitCatalogue, profitQuery]);
-  const packaging = new Set(["пл", "шт", "уп", "ящ", "бан", "пач"]);
+  const originalUnits = useMemo(() => new Map(initial.items.map(({ key, unit }) => [key, unit.trim() ? normalizeUnit(unit) : ""])), [initial.items]);
   const lineIssues = new Set(mathIssues.filter((i) => i.code === "line_total_mismatch" || i.code === "line_discount_invalid").map((i) => { const n = (i as { line: number }).line; return (manualLines?.[n - 1]?.index ?? (n - 1)) + 1; }));
 
   const doubt = (conf: number | undefined, value: string | null | undefined) => conf !== undefined && (conf < LOW_CONF || !value);
@@ -355,9 +354,14 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           <h3 className="text-[15px] font-semibold">{t("inv.items")} · {s.items.length}</h3>
         </div>
         <ul className="divide-y divide-line">
-          {s.items.map((it, i) => (
+          {s.items.map((it, i) => {
+            const unit = it.unit.trim() ? normalizeUnit(it.unit) : "";
+            const originalUnit = originalUnits.get(it.key);
+            const units = originalUnit && !QUANTITY_UNITS.includes(originalUnit)
+              ? [...QUANTITY_UNITS, originalUnit] : QUANTITY_UNITS;
+            return (
             <li key={it.key} className={cn("grid grid-cols-12 gap-2 px-4 py-3", lineIssues.has(i + 1) && "bg-up-soft/50")}>
-              <div className="col-span-12 sm:col-span-6">
+              <div className="col-span-12">
                 <span className="mb-1 block text-[11px] text-muted">{i + 1}. {t("inv.itemName")}</span>
                 <Input value={it.name_raw} doubt={doubt(it.conf.name, it.name_raw)} onChange={(e) => setItem(i, {
                   name_raw: e.target.value,
@@ -365,6 +369,18 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   ...(mode === "confirm" && profitName(e.target.value) !== profitName(it.name_raw)
                     ? { product: { product_id: null, product_label: null, product_unit: null } } : {}),
                 })} className="h-9" />
+              </div>
+              <div className="col-span-12 sm:col-span-6">
+                <span className="mb-1 block text-[11px] text-muted">{t("inv.qty")}</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,auto)] gap-2">
+                  <Input aria-label={t("inv.qty")} inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)}
+                    onChange={(e) => setItem(i, { quantity: e.target.value })} />
+                  <Select aria-label={t("inv.unit")} value={unit} doubt={doubt(it.conf.unit, it.unit)}
+                    onChange={(e) => setItem(i, { unit: e.target.value })}>
+                    {!unit && <option value="" disabled>—</option>}
+                    {units.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </Select>
+                </div>
               </div>
               <div className="col-span-12 sm:col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.linkProduct")}</span>
@@ -409,19 +425,11 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   </div>
                 ) : null}
               </div>
-              <div className="col-span-4 sm:col-span-3">
-                <span className="mb-1 block text-[11px] text-muted">{t("inv.qty")}</span>
-                <Input aria-label={t("inv.qty")} inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)} onChange={(e) => setItem(i, { quantity: e.target.value })} className="h-9" />
-              </div>
-              <div className="col-span-3 sm:col-span-2">
-                <span className="mb-1 block text-[11px] text-muted">{t("inv.unit")}</span>
-                <Input aria-label={t("inv.unit")} list="units-list" value={it.unit} doubt={doubt(it.conf.unit, it.unit)} onChange={(e) => setItem(i, { unit: e.target.value })} className="h-9" />
-              </div>
-              <div className="col-span-5 sm:col-span-3">
+              <div className="col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.price")}</span>
                 <Input inputMode="decimal" value={it.unit_price} doubt={doubt(it.conf.unit_price, it.unit_price)} onChange={(e) => setItem(i, { unit_price: e.target.value })} className="h-9" />
               </div>
-              <div className="col-span-10 sm:col-span-3">
+              <div className="col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.lineTotal")}</span>
                 <Input inputMode="decimal" value={it.line_total} placeholder={manualAmounts.get(i) || undefined} doubt={doubt(it.conf.line_total, it.line_total)} onChange={(e) => setItem(i, { line_total: e.target.value })} className={cn("h-9 font-medium", lineIssues.has(i + 1) && "border-up")} />
               </div>
@@ -437,21 +445,10 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   {t("inv.useDiscountedTotal", { amount: discountedLineTotal(it)! })}
                 </Button> : null}
               </details>
-              <div className="col-span-12 flex flex-wrap items-center gap-2" role="group" aria-label={t("inv.quickUnits")}>
-                <span className="text-xs text-muted">{t("inv.quickUnits")}</span>
-                {QUICK_UNITS.map((unit) => {
-                  const selected = !!it.unit.trim() && normalizeUnit(it.unit) === unit;
-                  return (
-                    <Button key={unit} type="button" variant={selected ? "default" : "outline"} size="sm"
-                      className="min-h-10 min-w-12" aria-pressed={selected}
-                      onClick={() => { if (!selected) setItem(i, { unit }); }}>
-                      {unit}
-                    </Button>
-                  );
-                })}
-              </div>
-              {packaging.has(normalizeUnit(it.unit)) || it.package_size || it.package_unit ? (
-                <div className="col-span-12 mb-1 grid grid-cols-2 gap-2">
+              {it.package_size || it.package_unit || ["пл", "уп", "ящ", "бан", "пач"].includes(unit) ? (
+                <details className="col-span-12 rounded-lg border border-line p-2">
+                  <summary className="cursor-pointer text-xs font-medium">{t("inv.packagingDetails")}</summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
                   <Field label={t(normalizeUnit(it.unit) === "шт" ? "inv.pieceCapacity" : "inv.packageCapacity")}>
                     <Input className="h-9" inputMode="decimal" value={it.package_size}
                       doubt={doubt(it.conf.package_size, it.package_size)} onChange={(e) => setItem(i, { package_size: e.target.value })} />
@@ -463,10 +460,11 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                       {it.package_unit && !PACKAGE_UNITS.includes(it.package_unit) ? <option value={it.package_unit}>{it.package_unit}</option> : null}
                     </Select>
                   </Field>
-                  {normalizeUnit(it.unit) === "пл" && (!it.package_size || !PACKAGE_UNITS.includes(it.package_unit)) ? (
+                  {unit === "пл" && (!it.package_size || !PACKAGE_UNITS.includes(it.package_unit)) ? (
                     <p className="col-span-2 text-xs text-yellow-800">{t("inv.packageMissing")}</p>
                   ) : null}
-                </div>
+                  </div>
+                </details>
               ) : null}
               <div className="col-span-2 flex items-end justify-end sm:col-span-1">
                 <button type="button" onClick={() => setS({ ...s, items: s.items.filter((_, j) => j !== i) })} className="rounded-lg p-2 text-muted hover:bg-up-soft hover:text-up" aria-label={t("inv.removeLine")}>
@@ -474,9 +472,9 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                 </button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
-        <datalist id="units-list">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
         <div className="p-4">
           <Button type="button" variant="outline" size="sm" onClick={() => setS({ ...s, items: [...s.items, { key: crypto.randomUUID(), name_raw: "", quantity: "", unit: "кг", unit_price: "", line_total: "", package_size: "", package_unit: "", vat_rate: "", product: { product_id: null, product_label: null, product_unit: null }, newCategoryId: defaultCat, conf: {} }] })}>
             <Plus /> {t("inv.addLine")}
