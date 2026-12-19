@@ -20,11 +20,12 @@ export async function ManagerDashboard({ session, denied }: { session: SessionUs
   const week = periodRange("week");
   const today = periodRange("today");
 
-  const [{ data: restaurants }, invoices, alertsMonth, { count: pendingCount }] = await Promise.all([
+  const [{ data: restaurants }, invoices, alertsMonth, { count: pendingCount }, { count: transferCount }] = await Promise.all([
     supabase.from("restaurants").select("id, name").eq("is_archived", false).order("sort_order").order("name"),
     fetchInvoiceRows(supabase, { from: null, to: null }, true),
     fetchAlerts(supabase, { from: month.from, to: month.to }, "increase"),
     supabase.from("invoices").select("id", { count: "exact", head: true }).neq("status", "confirmed"),
+    supabase.from("stock_transfers").select("id", { count: "exact", head: true }).eq("organization_id", session.organizationId),
   ]);
 
   const inRange = (d: string | null, r: { from: string | null; to: string | null }) => !!d && (!r.from || d >= r.from) && (!r.to || d <= r.to);
@@ -65,6 +66,7 @@ export async function ManagerDashboard({ session, denied }: { session: SessionUs
         <StatCard label={t("dash.invoiceCount")} value={monthInv.length} hint={`${t("dash.periodHint")} · ${invoices.length} ${t("dash.allTime")}`} href="/invoices?status=confirmed&period=month" />
         <StatCard label={t("dash.priceIncreases")} value={alertsMonth.length} hint={t("dash.periodHint")} tone={alertsMonth.length ? "red" : undefined} href="/analytics?tab=prices&period=month" />
         <StatCard label={t("dash.pending")} value={pendingCount ?? 0} tone={pendingCount ? "yellow" : undefined} href="/invoices?status=pending_review" />
+        <StatCard label={t("transfer.title")} value={transferCount ?? "—"} hint={t("dash.allTime")} href="/transfers" />
       </div>
 
       <h2 className="mb-3 mt-8 text-base font-semibold">{t("dash.restaurants")}</h2>
