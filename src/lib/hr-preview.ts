@@ -21,6 +21,14 @@ const requisites = [
   ["companyMfo", "МФО банку"], ["companyTax", "Індивідуальний податковий номер роботодавця"],
 ] as const satisfies readonly Field[];
 
+const order = [
+  employer, ["companyCode", "Код ЄДРПОУ (за наявності)"], ["number", "Номер наказу"], signed, ["city", "Місце складання"],
+  person, ["personnel", "Табельний номер (за наявності)"], department, position,
+] as const satisfies readonly Field[];
+const orderSignatures = [
+  ["signatory", "Керівник / уповноважена особа (посада та ПІБ)"], ["ackDate", "Дата ознайомлення працівника", "date"],
+] as const satisfies readonly Field[];
+
 export const HR_FORMS: readonly { id: string; title: string; fields: readonly Field[] }[] = [
   { id: "safety", title: "Контрольний лист проходження інструктажів з охорони праці", fields: [
     person, department, position, ["introDate", "Дата вступного інструктажу", "date"],
@@ -69,6 +77,21 @@ export const HR_FORMS: readonly { id: string; title: string; fields: readonly Fi
     ["appointments", "Призначення і переведення: дата, підрозділ, професія і код, оклад, наказ", "area"],
     ["leave", "Відпустки: вид, період, початок і кінець, номер наказу", "area"],
     ["hrOfficer", "Працівник кадрової служби: ПІБ та посада"], ["ackDate", "Дата ознайомлення працівника", "date"], ["extra", "Додаткові відомості", "area"],
+  ] },
+  { id: "hiring-order", title: "Наказ про прийняття на роботу", fields: [
+    ...order, ["startDate", "Дата початку роботи", "date"], ["employmentType", "Основне місце роботи / сумісництво"],
+    ["contractPeriod", "Безстроковий / строковий договір, строк (за потреби)"],
+    ["schedule", "Умови роботи та режим робочого часу", "area"], ["salary", "Оклад / тарифна ставка"],
+    ["allowances", "Доплати й надбавки (за наявності)", "area"], ["probation", "Строк випробування (за наявності)"],
+    ["basis", "Підстава: назва, дата й номер документа", "area"], ...orderSignatures,
+  ] },
+  { id: "dismissal-order", title: "Наказ про звільнення", fields: [
+    ...order, ["endDate", "Дата звільнення", "date"],
+    ["reason", "Причина припинення трудового договору", "area"],
+    ["legalBasis", "Норма КЗпП України (пункт, частина, стаття)"],
+    ["basis", "Документ-підстава: назва, дата й номер", "area"],
+    ["settlement", "Остаточний розрахунок, компенсація відпустки та інші виплати (за наявності)", "area"],
+    ...orderSignatures,
   ] },
 ];
 

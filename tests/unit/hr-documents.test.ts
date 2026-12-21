@@ -17,8 +17,14 @@ describe("private HR persistence inputs", () => {
     expect(hrFieldsValid("p2", { other: "data" })).toBe(false);
     expect(hrFieldsValid("other", {})).toBe(false);
   });
+  it("validates the two personnel orders as separate drafts", () => {
+    expect(hrFieldsValid("hiring-order", { name: "Зразок", startDate: "2026-12-21", salary: "15000" })).toBe(true);
+    expect(hrFieldsValid("dismissal-order", { name: "Зразок", endDate: "2026-12-22", legalBasis: "Приклад" })).toBe(true);
+    expect(hrFieldsValid("hiring-order", { endDate: "2026-12-22" })).toBe(false);
+    expect(hrFieldsValid("dismissal-order", { startDate: "2026-12-21" })).toBe(false);
+  });
   it("accepts sanitary book pages, known forms and titled additional documents", () => {
-    for (const document_key of ["sanitary", "p2", "employment"]) {
+    for (const document_key of ["sanitary", "p2", "employment", "hiring-order", "dismissal-order"]) {
       expect(hrAttachmentInput.safeParse({ document_key, title: "" }).success).toBe(true);
     }
     expect(hrAttachmentInput.safeParse({ document_key: "other", title: "  Certificate  " }).data?.title).toBe("Certificate");
