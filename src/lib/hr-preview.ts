@@ -25,6 +25,13 @@ const order = [
   employer, ["companyCode", "Код ЄДРПОУ (за наявності)"], ["number", "Номер наказу"], signed, ["city", "Місце складання"],
   person, ["personnel", "Табельний номер (за наявності)"], department, position,
 ] as const satisfies readonly Field[];
+const orderIdentity = [
+  ["nameAccusative", "ПІБ працівника у знахідному відмінку"],
+  ["nameShortGenitive", "Прізвище та ініціали у родовому відмінку"],
+  ["nameShort", "Ініціали та прізвище для підпису"],
+  ["positionGenitive", "Посада у родовому відмінку"],
+  ["basisDate", "Дата заяви", "date"],
+] as const satisfies readonly Field[];
 const orderSignatures = [
   ["signatory", "Керівник / уповноважена особа (посада та ПІБ)"], ["ackDate", "Дата ознайомлення працівника", "date"],
 ] as const satisfies readonly Field[];
@@ -79,19 +86,35 @@ export const HR_FORMS: readonly { id: string; title: string; fields: readonly Fi
     ["hrOfficer", "Працівник кадрової служби: ПІБ та посада"], ["ackDate", "Дата ознайомлення працівника", "date"], ["extra", "Додаткові відомості", "area"],
   ] },
   { id: "hiring-order", title: "Наказ про прийняття на роботу", fields: [
-    ...order, ["startDate", "Дата початку роботи", "date"], ["employmentType", "Основне місце роботи / сумісництво"],
+    ...order, ...orderIdentity, ["occupationCode", "Код професії (КП)"], ["startDate", "Дата початку роботи", "date"], ["employmentType", "Основне місце роботи / сумісництво"],
     ["contractPeriod", "Безстроковий / строковий договір, строк (за потреби)"],
     ["schedule", "Умови роботи та режим робочого часу", "area"], ["salary", "Оклад / тарифна ставка"],
     ["allowances", "Доплати й надбавки (за наявності)", "area"], ["probation", "Строк випробування (за наявності)"],
     ["basis", "Підстава: назва, дата й номер документа", "area"], ...orderSignatures,
   ] },
   { id: "dismissal-order", title: "Наказ про звільнення", fields: [
-    ...order, ["endDate", "Дата звільнення", "date"],
+    ...order, ...orderIdentity, ["endDate", "Дата звільнення", "date"],
     ["reason", "Причина припинення трудового договору", "area"],
     ["legalBasis", "Норма КЗпП України (пункт, частина, стаття)"],
     ["basis", "Документ-підстава: назва, дата й номер", "area"],
+    ["unusedLeaveDays", "Календарні дні невикористаної відпустки"],
+    ["leaveFrom", "Період відпустки: з", "date"], ["leaveTo", "Період відпустки: по", "date"],
     ["settlement", "Остаточний розрахунок, компенсація відпустки та інші виплати (за наявності)", "area"],
     ...orderSignatures,
+  ] },
+  { id: "hiring-application", title: "Заява про прийняття на роботу", fields: [
+    employer, ["director", "Директору (ПІБ у давальному відмінку)"], person,
+    ["nameGenitive", "ПІБ у родовому відмінку"], ["registeredAddress", "Адреса реєстрації"], ["phone", "Телефон"],
+    position, ["positionGenitive", "Посада у родовому відмінку"], ["startDate", "Дата початку роботи", "date"],
+    ["employmentType", "Основне місце роботи / сумісництво"],
+    ...([1, 2, 3, 4, 5].map((i) => [`attachment${i}`, `Документ № ${i}`] as const)),
+    signed,
+  ] },
+  { id: "dismissal-application", title: "Заява про звільнення", fields: [
+    employer, ["director", "Директору (ПІБ у давальному відмінку)"], person,
+    ["nameGenitive", "ПІБ у родовому відмінку"], ["registeredAddress", "Адреса реєстрації"], ["phone", "Телефон"],
+    position, ["positionGenitive", "Посада у родовому відмінку"], ["endDate", "Дата звільнення", "date"],
+    ["reason", "Причина звільнення"], signed,
   ] },
 ];
 

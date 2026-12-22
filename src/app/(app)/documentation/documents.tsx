@@ -314,11 +314,12 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         <ul className="divide-y divide-line">
           {HR_FORMS.map((item) => {
             const draft = info.drafts.find((doc) => doc.form_key === item.id);
+            const photos = info.attachments?.filter((file) => file.document_key === item.id) ?? [];
             const editing = Boolean(local[`${card.id}:${item.id}`]);
             return <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
               <div className="min-w-0">
                 <p className="font-medium">{item.title}</p>
-                <p className="text-xs text-muted">{editing ? t.unsaved : draft ? ft.draft : ft.noDraft}</p>
+                <p className="text-xs text-muted">{editing ? t.unsaved : draft ? ft.draft : ft.noDraft} · {at.page}: {photos.length}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} aria-pressed={formId === item.id} className={quiet} onClick={() => selectForm(item.id)}>{t.open}</button>
@@ -328,6 +329,11 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
                   <a className={quiet} href={`${endpoint}?download=${item.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>
                 </>}
               </div>
+              {photos.length > 0 && <ul className="flex w-full flex-wrap gap-2" aria-label={item.title}>
+                {photos.map((file, index) => <li key={file.id}>
+                  <a className={`${quiet} inline-block`} href={`${endpoint}?attachment=${file.id}`} target="_blank" rel="noopener noreferrer">{file.title || `${at.page} ${index + 1}`}</a>
+                </li>)}
+              </ul>}
             </li>;
           })}
           <li className="space-y-2 py-3">
@@ -380,6 +386,16 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
       </section>}
       {card && info && !cardEditor && <form ref={formPanel} className={`${panel} space-y-4 scroll-mt-4`} onSubmit={saveDraft}>
         <h2 className="text-lg font-semibold">{form.title}</h2>
+        <label className={`${quiet} inline-flex cursor-pointer items-center gap-2`}>
+          <Camera className="size-4" />{at.addForForm}
+          <input key={key} type="file" className="sr-only" disabled={busy}
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+            onChange={(e) => { attachDocumentPhoto(e.target.files?.[0], form.id, ""); e.target.value = ""; }} />
+        </label>
+        <ul className="flex flex-wrap gap-2">
+          {info.attachments?.filter((file) => file.document_key === form.id).map((file, index) =>
+            <li key={file.id}><a className={quiet} href={`${endpoint}?attachment=${file.id}`} target="_blank" rel="noopener noreferrer">{file.title || `${at.page} ${index + 1}`}</a></li>)}
+        </ul>
         <div className="grid gap-4 sm:grid-cols-2">
           {form.fields.map(([field, label, kind]) => {
             const options = { disabled: busy, className: input, value: values[field] ?? "", maxLength: kind === "area" ? 2500 : 300 };
