@@ -18,6 +18,7 @@ import { PaymentsPanel } from "@/components/invoices/payments-panel";
 import type { Extraction } from "@/lib/ai/schema";
 import type { LineSuggestion } from "@/lib/ai/matching";
 import { formatMoney, formatNumber } from "@/lib/money";
+import { editorNumericFields } from "@/lib/invoice-editor-values";
 import { env, isAiConfigured } from "@/lib/env";
 import type { ProfitEntry } from "@/lib/profit-match";
 import { formatDate, formatDateTime } from "@/lib/utils";
@@ -28,8 +29,8 @@ import { normalizeSupplierIban, recognizedSupplierIban } from "@/lib/validation/
 type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
 
 interface ItemRow {
-  id: string; profit_code: string | null; profit_code_set: boolean; line_no: number; name_raw: string; product_id: string | null; quantity: string; unit: string; unit_price: string;
-  discount_amount: number | null; discount_percent: number | null; line_total: string; vat_rate: string | null; package_size: string | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
+  id: string; profit_code: string | null; profit_code_set: boolean; line_no: number; name_raw: string; product_id: string | null; quantity: string | number; unit: string; unit_price: string | number;
+  discount_amount: number | null; discount_percent: number | null; line_total: string | number; vat_rate: string | number | null; package_size: string | number | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
 }
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -156,12 +157,16 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     cashPurchase: inv.cash_purchase === true,
     supplier_legal_type: legalType(inv.supplier_legal_type), supplier_iban: inv.supplier_iban ?? "",
     recipient_legal_type: legalType(inv.recipient_legal_type), recipient_name: inv.recipient_name ?? "", recipient_edrpou: inv.recipient_edrpou ?? "",
-    invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "", subtotal: inv.subtotal ?? "", discount_amount: String(inv.discount_amount ?? ""), discount_percent: String(inv.discount_percent ?? ""), vat_amount: inv.vat_amount ?? "",
-    total_amount: inv.total_amount ?? "", vat_rate: inv.vat_rate ?? "", prices_include_vat: inv.prices_include_vat, due_date: inv.due_date ?? "",
+    invoice_number: inv.invoice_number ?? "", invoice_date: inv.invoice_date ?? "",
+    ...editorNumericFields({ subtotal: inv.subtotal, discount_amount: inv.discount_amount, discount_percent: inv.discount_percent,
+      vat_amount: inv.vat_amount, total_amount: inv.total_amount, vat_rate: inv.vat_rate }),
+    prices_include_vat: inv.prices_include_vat, due_date: inv.due_date ?? "",
     review_comment: inv.review_comment ?? "",
     items: itemRows.map((it) => ({
-      key: it.id, name_raw: it.name_raw, quantity: String(Number(it.quantity)), unit: it.unit, unit_price: String(Number(it.unit_price)),
-      line_total: it.line_total, discount_amount: String(it.discount_amount ?? ""), discount_percent: String(it.discount_percent ?? ""), package_size: it.package_size ?? "", package_unit: it.package_unit ?? "", vat_rate: it.vat_rate ?? "",
+      key: it.id, name_raw: it.name_raw, unit: it.unit,
+      ...editorNumericFields({ quantity: it.quantity, unit_price: it.unit_price, line_total: it.line_total,
+        discount_amount: it.discount_amount, discount_percent: it.discount_percent, package_size: it.package_size, vat_rate: it.vat_rate }),
+      package_unit: it.package_unit ?? "",
       product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null, profit_code: it.products?.profit_code ?? null },
       savedLineProfitCode: it.profit_code_set ? it.profit_code : undefined, suggestion: null, newCategoryId: otherCat, conf: {},
     })),
