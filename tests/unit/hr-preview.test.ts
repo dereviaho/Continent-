@@ -11,8 +11,8 @@ describe("owner-only HR preview", () => {
     }
     expect(can(null, "viewHrPreview")).toBe(false);
   });
-  it("provides nine unique Ukrainian forms with distinct fields and separate sample profiles", () => {
-    expect(HR_FORMS.map(({ id }) => id)).toEqual(["safety", "employee-consent", "nda", "employment", "data-consent", "liability", "p2", "hiring-order", "dismissal-order"]);
+  it("provides eleven unique Ukrainian forms with distinct fields and separate sample profiles", () => {
+    expect(HR_FORMS.map(({ id }) => id)).toEqual(["safety", "employee-consent", "nda", "employment", "data-consent", "liability", "p2", "hiring-order", "dismissal-order", "hiring-application", "dismissal-application"]);
     expect(new Set(HR_SAMPLE_CARDS.map(({ id }) => id)).size).toBe(2);
     for (const { fields } of HR_FORMS) {
       expect(fields.some(([id]) => id === "name")).toBe(true);
