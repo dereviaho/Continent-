@@ -6,7 +6,8 @@ describe("Documentation-only identity", () => {
     expect(ROLES).not.toContain("hr_editor");
     expect(navForRole("hr_editor").map((item) => item.href)).toEqual(["/documentation"]);
     for (const key of Object.keys(CAPABILITIES) as Capability[]) expect(can("hr_editor", key)).toBe(key === "viewHrPreview");
-    expect(can("restaurant_admin", "viewHrPreview")).toBe(false);
+    expect(can("restaurant_admin", "viewHrPreview")).toBe(true);
+    expect(navForRole("restaurant_admin").some((item) => item.href === "/documentation")).toBe(true);
     expect(can("accountant", "viewHrPreview")).toBe(false);
   });
   it("uses a narrow path allowlist without prefix tricks", () => {

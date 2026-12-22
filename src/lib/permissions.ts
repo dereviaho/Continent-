@@ -10,7 +10,7 @@ export const CAPABILITIES = {
   viewAllRestaurants: ORG_WIDE,
   manageRestaurants: OWNER,
   manageEmployees: OWNER,
-  viewHrPreview: ["owner", "hr_editor"],
+  viewHrPreview: ["owner", "hr_editor", "restaurant_admin"],
   viewAudit: OWNER,
   manageSettings: OWNER,
   manageSuppliers: ORG_WIDE,

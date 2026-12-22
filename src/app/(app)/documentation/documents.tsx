@@ -64,7 +64,7 @@ const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
-export function HrDocuments({ locale, canManage = true, jobTemplates = [] }: { locale: Locale; canManage?: boolean; jobTemplates?: HrJobTemplate[] }) {
+export function HrDocuments({ locale, canManage = true, restaurantScoped = false, jobTemplates = [] }: { locale: Locale; canManage?: boolean; restaurantScoped?: boolean; jobTemplates?: HrJobTemplate[] }) {
   const t = locales[locale] ?? locales.uk;
   const ft = filesText[locale] ?? filesText.uk;
   const at = attachmentText[locale] ?? attachmentText.uk;
@@ -151,7 +151,7 @@ export function HrDocuments({ locale, canManage = true, jobTemplates = [] }: { l
     setTab("documents"); clearStatus(); setConfirmDelete(false); setCardEditor(mode);
     setPerson(mode === "edit" && card
       ? { name: card.name, position: card.position, department: card.department, workplace: hrWorkplace(card) }
-      : { ...blank, workplace: workplaceFilter === "all" ? "" : workplaceFilter });
+      : { ...blank, workplace: workplaceFilter === "all" ? (restaurantScoped ? restaurants[0]?.id ?? "" : "") : workplaceFilter });
   }
   function saveCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -253,9 +253,9 @@ export function HrDocuments({ locale, canManage = true, jobTemplates = [] }: { l
         <label className="block space-y-1 text-sm font-medium">
           <span>{wt.label}</span>
           <select className={input} disabled={busy} value={workplaceFilter} onChange={(e) => filterBy(e.target.value)}>
-            <option value="all">{wt.all}</option><option value="accounting">{wt.accounting}</option>
+            <option value="all">{wt.all}</option>{!restaurantScoped && <option value="accounting">{wt.accounting}</option>}
             {restaurants.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-            <option value="">{wt.none}</option>
+            {!restaurantScoped && <option value="">{wt.none}</option>}
           </select>
         </label>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +263,7 @@ export function HrDocuments({ locale, canManage = true, jobTemplates = [] }: { l
             <select className={input} disabled={busy} value={selected} onChange={(e) => { setSelected(e.target.value); setAttachmentTitle(""); setCardEditor(null); setConfirmDelete(false); clearStatus(); }}>
               {visibleCards.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {workplaceName(hrWorkplace(entry))}</option>)}
             </select></label> : <p className="text-sm text-muted">{listLoaded ? (cards.length ? wt.noMatches : t.empty) : t.loading}</p>}
-          <button type="button" disabled={busy || !listLoaded} className={primary} onClick={() => openEditor("create")}>{t.add}</button>
+          <button type="button" disabled={busy || !listLoaded || (restaurantScoped && !restaurants.length)} className={primary} onClick={() => openEditor("create")}>{t.add}</button>
         </div>
         {cardEditor ? <form onSubmit={saveCard} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -275,9 +275,9 @@ export function HrDocuments({ locale, canManage = true, jobTemplates = [] }: { l
           </div>
           <label className="block space-y-1 text-sm font-medium">
             <span>{wt.label}</span>
-            <select className={input} disabled={busy || confirmDelete} value={person.workplace}
+            <select className={input} disabled={busy || confirmDelete || (restaurantScoped && restaurants.length === 1)} value={person.workplace}
               onChange={(e) => setPerson((old) => ({ ...old, workplace: e.target.value }))}>
-              <option value="">{wt.none}</option><option value="accounting">{wt.accounting}</option>
+              {!restaurantScoped && <><option value="">{wt.none}</option><option value="accounting">{wt.accounting}</option></>}
               {restaurants.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
