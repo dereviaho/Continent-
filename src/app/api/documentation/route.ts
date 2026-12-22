@@ -1,5 +1,7 @@
 import { normalizeHrPhoto } from "@/lib/hr-photo.server";
 import { z } from "zod";
+import { HR_JOB_FORM, isHrJobRole } from "@/lib/hr-job-instruction";
+import { loadHrJobTemplates } from "@/lib/hr-job-instruction.server";
 import { HR_FORMS } from "@/lib/hr-preview";
 import { ApiError, apiRoute, parseJson } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
@@ -49,11 +51,13 @@ export const GET = apiRoute(guard, async (req, { session }) => {
       if (!data) throw new ApiError(404, "hr_draft_not_found");
       fields = data.fields as Record<string, unknown>;
     }
+    const jobTemplate = form.id === HR_JOB_FORM ? (await loadHrJobTemplates(org)).find((entry) => entry.role_key === fields?.jobRole) : undefined;
+    if (form.id === HR_JOB_FORM && !jobTemplate) throw new ApiError(422, "hr_invalid_fields");
     const format = q.get("format") ?? "docx";
     if (format !== "docx" && format !== "xlsx") throw new ApiError(422, "hr_invalid_format");
     const bytes = format === "xlsx"
-      ? await (await import("@/lib/hr-xlsx.server")).makeHrXlsx(form.id, fields)
-      : await (await import("@/lib/hr-docx.server")).makeHrDocx(form.id, fields);
+      ? await (await import("@/lib/hr-xlsx.server")).makeHrXlsx(form.id, fields, jobTemplate)
+      : await (await import("@/lib/hr-docx.server")).makeHrDocx(form.id, fields, jobTemplate);
     return new Response(new Uint8Array(bytes), { headers: {
       "Content-Type": format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -175,6 +179,7 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     return { ok: true };
   }
   if (!hrFieldsValid(body.form, body.fields)) throw new ApiError(422, "hr_invalid_fields");
+  if (body.form === HR_JOB_FORM && (!isHrJobRole(body.fields.jobRole) || !(await loadHrJobTemplates(org)).some((entry) => entry.role_key === body.fields.jobRole))) throw new ApiError(422, "hr_invalid_fields");
   const op = body.revision === 0
     ? db.from("hr_document_drafts").insert({ organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: body.card, form_key: body.form, fields: body.fields })
     : db.from("hr_document_drafts").update({ fields: body.fields, revision: body.revision + 1 })

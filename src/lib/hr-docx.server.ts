@@ -1,4 +1,5 @@
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+import { HR_JOB_FORM, renderJobParagraphs, type HrJobTemplate } from "./hr-job-instruction";
 import { HR_FORMS } from "./hr-preview";
 
 const clean = (s: string) => Array.from(s).filter((c) => {
@@ -64,11 +65,28 @@ function personnelParagraphs(formKey: string, fields: Record<string, unknown> | 
   return children;
 }
 
-export async function makeHrDocx(formKey: string, fields: Record<string, unknown> | null) {
+function jobInstructionParagraphs(template: HrJobTemplate, fields: Record<string, unknown> | null) {
+  const value = (key: string) => typeof fields?.[key] === "string" ? clean(fields[key]).trim() || "____________" : "____________";
+  const para = (text: string, bold = false, alignment: typeof AlignmentType[keyof typeof AlignmentType] = AlignmentType.LEFT) =>
+    new Paragraph({ alignment, spacing: { after: 125 }, children: [new TextRun({ text: clean(text), bold })] });
+  const isDirector = template.role_key === "director";
+  return [
+    para(value("employer"), true, AlignmentType.CENTER),
+    para(isDirector ? `ЗАТВЕРДЖЕНО рішенням зборів учасників • протокол № ${value("protocolNumber")} від ${value("protocolDate")} • Голова зборів: ${value("signatory")}` : `ЗАТВЕРДЖУЮ • Директор: ${value("signatory")} • ${value("date")}`, false, AlignmentType.RIGHT),
+    para("ПОСАДОВА ІНСТРУКЦІЯ — " + template.title.toUpperCase(), true, AlignmentType.CENTER),
+    para(`№ ${value("number")} • ${value("city")} • ${value("date")}`),
+    para(`Працівник: ${value("name")} • Підрозділ: ${value("department")}`),
+    para("Робоча чернетка. Не підписаний документ.", false, AlignmentType.CENTER),
+    ...renderJobParagraphs(template, fields).map((paragraph) => para(paragraph, /^[IІVX]+\./.test(paragraph))),
+    para(`З інструкцією ознайомлений(а): ${value("name")}   Підпис __________   Дата ${value("ackDate")}`),
+  ];
+}
+
+export async function makeHrDocx(formKey: string, fields: Record<string, unknown> | null, jobTemplate?: HrJobTemplate) {
   const form = HR_FORMS.find((entry) => entry.id === formKey);
   if (!form) throw new Error("unknown form");
   const caption = fields ? "Робоча чернетка • не підписаний документ" : "Порожня робоча форма • не оригінал бланка";
-  const personnel = personnelParagraphs(formKey, fields);
+  const personnel = formKey === HR_JOB_FORM && jobTemplate ? jobInstructionParagraphs(jobTemplate, fields) : personnelParagraphs(formKey, fields);
   const children: Paragraph[] = personnel ?? [
     new Paragraph({ text: form.title.replace(" · ", " — "), heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: caption.replace(" • ", ". "), italics: true, size: 20 })] }),

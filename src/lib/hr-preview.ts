@@ -1,4 +1,4 @@
-type Field = readonly [key: string, label: string, kind?: "date" | "area"];
+type Field = readonly [key: string, label: string, kind?: "date" | "area" | "role"];
 const person = ["name", "Прізвище, ім’я та по батькові"] as const;
 const position = ["position", "Посада / професія"] as const;
 const employer = ["employer", "Найменування роботодавця"] as const;
@@ -115,6 +115,13 @@ export const HR_FORMS: readonly { id: string; title: string; fields: readonly Fi
     ["nameGenitive", "ПІБ у родовому відмінку"], ["registeredAddress", "Адреса реєстрації"], ["phone", "Телефон"],
     position, ["positionGenitive", "Посада у родовому відмінку"], ["endDate", "Дата звільнення", "date"],
     ["reason", "Причина звільнення"], signed,
+  ] },
+  { id: "job-instruction", title: "Посадова інструкція", fields: [
+    ["jobRole", "Оберіть посаду", "role"], person, employer, ["number", "Номер інструкції"],
+    ["city", "Місто"], department, ["appointment", "Реквізити призначення (текст у пропуску інструкції)"],
+    ["signatory", "Директор / голова зборів (ПІБ)"], signed,
+    ["protocolNumber", "Номер протоколу (для директора)"], ["protocolDate", "Дата протоколу (для директора)", "date"],
+    ["ackDate", "Дата ознайомлення працівника", "date"],
   ] },
 ];
 
