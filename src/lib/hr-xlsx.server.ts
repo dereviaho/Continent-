@@ -1,7 +1,8 @@
 import ExcelJS from "exceljs";
+import { HR_JOB_FORM, renderJobParagraphs, type HrJobTemplate } from "./hr-job-instruction";
 import { HR_FORMS } from "./hr-preview";
 
-export async function makeHrXlsx(formKey: string, fields: Record<string, unknown> | null): Promise<Buffer> {
+export async function makeHrXlsx(formKey: string, fields: Record<string, unknown> | null, jobTemplate?: HrJobTemplate): Promise<Buffer> {
   const form = HR_FORMS.find(({ id }) => id === formKey);
   if (!form) throw new Error("unknown form");
   const wb = new ExcelJS.Workbook();
@@ -32,7 +33,7 @@ export async function makeHrXlsx(formKey: string, fields: Record<string, unknown
   });
   for (const [key, label] of form.fields) {
     const raw = fields?.[key];
-    const value = typeof raw === "string" ? raw : "";
+    const value = key === "jobRole" && jobTemplate ? jobTemplate.title : typeof raw === "string" ? raw : "";
     const row = sheet.addRow([label, value]);
     const valueLines = value.split(/\r\n|\r|\n/).reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 52)), 0);
     row.height = Math.min(389, Math.max(23, 14 * Math.max(valueLines, Math.ceil(label.length / 37)) + 8));
@@ -41,6 +42,17 @@ export async function makeHrXlsx(formKey: string, fields: Record<string, unknown
       cell.font = { name: "Arial", size: 10, bold: column === 1, color: { argb: "FF24272B" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: row.number % 2 ? "FFF2F4F6" : "FFFFFFFF" } };
     });
+  }
+  if (formKey === HR_JOB_FORM && jobTemplate) {
+    for (const paragraph of renderJobParagraphs(jobTemplate, fields)) {
+      const row = sheet.addRow([paragraph]);
+      sheet.mergeCells(`A${row.number}:B${row.number}`);
+      row.getCell(1).alignment = { wrapText: true, vertical: "top" };
+      row.getCell(1).font = { name: "Arial", size: 11, bold: /^[IІVX]+\./.test(paragraph) };
+      row.height = Math.min(389, Math.max(20, Math.ceil(paragraph.length / 95) * 16 + 8));
+    }
+    const signature = sheet.addRow(["З інструкцією ознайомлений(а): ______________________", "Підпис: __________"]);
+    signature.height = 30;
   }
   sheet.pageSetup.printArea = `A1:B${sheet.rowCount}`;
   return Buffer.from(await wb.xlsx.writeBuffer());

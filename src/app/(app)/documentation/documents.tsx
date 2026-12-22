@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Camera, FileText, FolderOpen, UserRound } from "lucide-react";
+import { HR_JOB_FORM, HR_JOB_ROLES, renderJobParagraphs, type HrJobTemplate } from "@/lib/hr-job-instruction";
 import { HR_FORMS } from "@/lib/hr-preview";
 import { HR_PHOTO_MAX, hrWorkplace, type HrAttachment, type HrCard, type HrDraft, type HrRestaurant } from "@/lib/hr-documents";
 import type { Locale } from "@/lib/i18n/core";
@@ -63,7 +64,7 @@ const post = <T,>(body: Record<string, unknown>) => call<T>(endpoint, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
-export function HrDocuments({ locale, canManage = true }: { locale: Locale; canManage?: boolean }) {
+export function HrDocuments({ locale, canManage = true, jobTemplates = [] }: { locale: Locale; canManage?: boolean; jobTemplates?: HrJobTemplate[] }) {
   const t = locales[locale] ?? locales.uk;
   const ft = filesText[locale] ?? filesText.uk;
   const at = attachmentText[locale] ?? attachmentText.uk;
@@ -134,6 +135,7 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
   const key = `${selected}:${form.id}`;
   const saved = info?.drafts.find((doc) => doc.form_key === form.id);
   const values = local[key] ?? saved?.fields ?? { name: card?.name ?? "", position: card?.position ?? "", department: card?.department || (card && hrWorkplace(card) ? workplaceName(hrWorkplace(card)) : "") };
+  const jobTemplate = jobTemplates.find((template) => template.role_key === values.jobRole);
   function clearStatus() { setStatus(""); setFailed(false); }
   async function mutate(fn: () => Promise<void>, success: string) {
     if (busy) return;
@@ -240,8 +242,10 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         <h2 className="flex gap-2 font-semibold"><FileText className="size-5 shrink-0 text-muted" />{item.title}</h2>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={quiet} onClick={() => { setFormId(item.id); setTab("documents"); clearStatus(); }}>{t.open}</button>
-          <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.download}</a>
-          <a className={quiet} href={`${endpoint}?download=${item.id}&format=xlsx`} download>{ft.xlsx}</a>
+          {item.id !== HR_JOB_FORM && <>
+            <a className={quiet} href={`${endpoint}?download=${item.id}`} download>{ft.download}</a>
+            <a className={quiet} href={`${endpoint}?download=${item.id}&format=xlsx`} download>{ft.xlsx}</a>
+          </>}
         </div>
       </li>)}
     </ul> : <>
@@ -388,9 +392,9 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         <h2 className="text-lg font-semibold">{form.title}</h2>
         <label className={`${quiet} inline-flex cursor-pointer items-center gap-2`}>
           <Camera className="size-4" />{at.addForForm}
-          <input key={key} type="file" className="sr-only" disabled={busy}
+          <input key={key} type="file" className="sr-only" disabled={busy || (form.id === HR_JOB_FORM && !jobTemplate)}
             accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
-            onChange={(e) => { attachDocumentPhoto(e.target.files?.[0], form.id, ""); e.target.value = ""; }} />
+            onChange={(e) => { attachDocumentPhoto(e.target.files?.[0], form.id, form.id === HR_JOB_FORM ? jobTemplate?.title ?? "" : ""); e.target.value = ""; }} />
         </label>
         <ul className="flex flex-wrap gap-2">
           {info.attachments?.filter((file) => file.document_key === form.id).map((file, index) =>
@@ -398,17 +402,26 @@ export function HrDocuments({ locale, canManage = true }: { locale: Locale; canM
         </ul>
         <div className="grid gap-4 sm:grid-cols-2">
           {form.fields.map(([field, label, kind]) => {
+            if (form.id === HR_JOB_FORM && ((["protocolNumber", "protocolDate"].includes(field) && values.jobRole !== "director") || (field === "appointment" && values.jobRole === "director"))) return null;
             const options = { disabled: busy, className: input, value: values[field] ?? "", maxLength: kind === "area" ? 2500 : 300 };
             const change = (value: string) => { setLocal((old) => ({ ...old, [key]: { ...values, [field]: value } })); clearStatus(); };
             return <label className={`block space-y-1 text-sm font-medium ${kind === "area" ? "sm:col-span-2" : ""}`} key={field}>
               <span>{label}</span>
-              {kind === "area" ? <textarea {...options} rows={3} onChange={(e) => change(e.target.value)} />
+              {kind === "role" ? <select className={input} disabled={busy} required value={values[field] ?? ""} onChange={(e) => change(e.target.value)}>
+                  <option value="">—</option>
+                  {HR_JOB_ROLES.filter(([id]) => jobTemplates.some((entry) => entry.role_key === id)).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+                </select> : kind === "area" ? <textarea {...options} rows={3} onChange={(e) => change(e.target.value)} />
                 : <input {...options} type={kind === "date" ? "date" : "text"} onChange={(e) => change(e.target.value)} />}
             </label>;
           })}
         </div>
+        {form.id === HR_JOB_FORM && (jobTemplate ? <section className="space-y-3 rounded-xl border border-line p-4">
+          <h3 className="text-center font-bold">{form.title} · {jobTemplate.title}</h3>
+          {renderJobParagraphs(jobTemplate, values).map((paragraph, index) =>
+            <p className={/^[IІVX]+\./.test(paragraph) ? "font-semibold" : "text-sm whitespace-pre-wrap"} key={index}>{paragraph}</p>)}
+        </section> : <p className="text-sm text-muted">{jobTemplates.length ? "Оберіть посаду, щоб переглянути інструкцію." : "Шаблони тимчасово недоступні. Оновіть сторінку."}</p>)}
         <div className="flex flex-wrap items-center gap-3">
-          <button className={primary} disabled={busy}>{t.draft}</button>
+          <button className={primary} disabled={busy || (form.id === HR_JOB_FORM && !jobTemplate)}>{t.draft}</button>
           {saved && !local[key] && <>
             <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}`} download>{ft.download}</a>
             <a className={quiet} href={`${endpoint}?download=${form.id}&card=${card.id}&format=xlsx`} download>{ft.xlsx}</a>

@@ -5,7 +5,7 @@ import { hrCommand, hrWorkplace } from "@/lib/hr-documents";
 import { HR_FORMS } from "@/lib/hr-preview";
 
 describe("HR draft downloads and card removal", () => {
-  it("creates one Word package for each of the eleven blank templates and saved drafts", async () => {
+  it("creates one Word package for each of the twelve blank templates and saved drafts", async () => {
     for (const { id } of HR_FORMS) {
       for (const fields of [null, { name: "Зразок < &", extra: "рядок 1\nрядок 2" }]) {
         const bytes = await makeHrDocx(id, fields);

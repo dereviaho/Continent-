@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HR_JOB_FORM, isHrJobRole } from "./hr-job-instruction";
 import { HR_FORMS } from "./hr-preview";
 
 const id = z.string().uuid();
@@ -19,6 +20,7 @@ export const hrCommand = z.discriminatedUnion("action", [
 ]);
 export function hrFieldsValid(formId: string, fields: Record<string, string>) {
   const form = HR_FORMS.find(({ id }) => id === formId);
+  if (formId === HR_JOB_FORM && !isHrJobRole(fields.jobRole)) return false;
   if (!form || Object.keys(fields).length > form.fields.length || JSON.stringify(fields).length > 40_000) return false;
   return Object.keys(fields).every((key) => form.fields.some(([allowed]) => allowed === key));
 }
