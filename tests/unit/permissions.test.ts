@@ -15,14 +15,14 @@ describe("ролі та права", () => {
     expect(can("accountant", "manageEmployees")).toBe(false);
     expect(can("accountant", "viewAudit")).toBe(false);
   });
-  it("адміністратор ресторану: лише завантаження й підтвердження", () => {
+  it("адміністратор ресторану: накладні та обмежена документація", () => {
     expect(can("restaurant_admin", "uploadInvoices")).toBe(true);
     expect(can("restaurant_admin", "confirmInvoices")).toBe(true);
     expect(can("restaurant_admin", "viewFinance")).toBe(false);
     expect(can("restaurant_admin", "managePayments")).toBe(false);
     expect(can("restaurant_admin", "viewAllRestaurants")).toBe(false);
     expect(can("restaurant_admin", "editConfirmedInvoices")).toBe(false);
-    expect(navForRole("restaurant_admin").map((n) => n.key)).toEqual(["dashboard", "invoices", "notifications", "settings"]);
+    expect(navForRole("restaurant_admin").map((n) => n.key)).toEqual(["dashboard", "invoices", "notifications", "documentation", "settings"]);
   });
   it("без ролі — без прав", () => {
     expect(can(null, "uploadInvoices")).toBe(false);

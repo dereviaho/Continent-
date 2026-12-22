@@ -1,3 +1,4 @@
+import { getHrRestaurantOwner } from "@/lib/hr-restaurant-scope.server";
 import { normalizeHrPhoto } from "@/lib/hr-photo.server";
 import { z } from "zod";
 import { HR_JOB_FORM, isHrJobRole } from "@/lib/hr-job-instruction";
@@ -37,15 +38,18 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   if (session.isDemoOrg) throw new ApiError(403, "forbidden");
   const db = await createClient();
   const org = session.organizationId;
+  const restaurantScoped = session.role === "restaurant_admin";
+  const ownerId = restaurantScoped ? await getHrRestaurantOwner(db, session) : session.hrOwnerId ?? session.id;
+  if (!ownerId) throw new ApiError(403, "forbidden");
   const q = req.nextUrl.searchParams;
   if (q.has("download")) {
-    if (session.role !== "owner" && !(session.role === "hr_editor" && session.hrOwnerId)) throw new ApiError(403, "forbidden");
+    if (!restaurantScoped && session.role !== "owner" && !(session.role === "hr_editor" && session.hrOwnerId)) throw new ApiError(403, "forbidden");
     const form = HR_FORMS.find(({ id }) => id === q.get("download"));
     if (!form) throw new ApiError(404, "hr_form_not_found");
     let fields: Record<string, unknown> | null = null;
     if (q.has("card")) {
       const { data, error } = await db.from("hr_document_drafts").select("fields")
-        .eq("organization_id", org).eq("owner_id", session.hrOwnerId ?? session.id)
+        .eq("organization_id", org).eq("owner_id", ownerId)
         .eq("card_id", cardId(q.get("card"))).eq("form_key", form.id).maybeSingle();
       fail(error);
       if (!data) throw new ApiError(404, "hr_draft_not_found");
@@ -69,7 +73,7 @@ export const GET = apiRoute(guard, async (req, { session }) => {
   }
   if (q.has("attachment")) {
     const { data, error } = await db.from("hr_document_attachments").select("jpeg")
-      .eq("organization_id", org).eq("owner_id", session.hrOwnerId ?? session.id)
+      .eq("organization_id", org).eq("owner_id", ownerId)
       .eq("id", cardId(q.get("attachment"))).maybeSingle();
     fail(error);
     if (!data || typeof data.jpeg !== "string" || !/^\\x[\da-f]+$/i.test(data.jpeg)) {
@@ -94,7 +98,7 @@ export const GET = apiRoute(guard, async (req, { session }) => {
       db.from("hr_document_drafts").select(draftColumns).eq("organization_id", org).eq("card_id", id),
       db.from("hr_employee_photos").select("card_id").eq("organization_id", org).eq("card_id", id).maybeSingle(),
       db.from("hr_document_attachments").select(attachmentColumns).eq("organization_id", org)
-        .eq("owner_id", session.hrOwnerId ?? session.id).eq("card_id", id).order("created_at").order("id"),
+        .eq("owner_id", ownerId).eq("card_id", id).order("created_at").order("id"),
     ]);
     for (const result of [card, drafts, photo, attachments]) fail(result.error);
     if (!card.data) throw new ApiError(404, "hr_card_not_found");
@@ -113,6 +117,9 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
   if (session.isDemoOrg) throw new ApiError(403, "forbidden");
   const db = await createClient();
   const org = session.organizationId;
+  const restaurantScoped = session.role === "restaurant_admin";
+  const ownerId = restaurantScoped ? await getHrRestaurantOwner(db, session) : session.hrOwnerId ?? session.id;
+  if (!ownerId) throw new ApiError(403, "forbidden");
   if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
     const length = Number(req.headers.get("content-length") || 0);
     if (length > HR_PHOTO_MAX + 32 * 1024) throw new ApiError(413, "hr_photo_too_large");
@@ -134,14 +141,14 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     }
     if (details?.success) {
       const { data, error } = await db.from("hr_document_attachments").insert({
-        organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: id,
+        organization_id: org, owner_id: ownerId, card_id: id,
         ...details.data, jpeg: "\\x" + jpeg.toString("hex"),
       }).select(attachmentColumns).single();
       fail(error);
       return { attachment: data };
     }
     const { error } = await db.from("hr_employee_photos").upsert({
-      organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: id, jpeg: "\\x" + jpeg.toString("hex"),
+      organization_id: org, owner_id: ownerId, card_id: id, jpeg: "\\x" + jpeg.toString("hex"),
     }, { onConflict: "organization_id,card_id" });
     fail(error);
     return { ok: true };
@@ -149,6 +156,8 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
   const body = await parseJson(req, hrCommand);
   if (body.action === "create" || body.action === "edit") {
     const restaurant = body.workplace && body.workplace !== "accounting" ? body.workplace : null;
+    // Admins cannot assign to accounting, unassigned, or another restaurant.
+    if (restaurantScoped && (!restaurant || !session.restaurantIds.includes(restaurant))) throw new ApiError(403, "forbidden");
     if (restaurant) {
       const { data, error } = await (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id").eq("organization_id", org).eq("id", restaurant).maybeSingle();
       fail(error);
@@ -157,7 +166,7 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
     const values = { name: body.name, position: body.position, department: body.department,
       ...(body.workplace !== undefined && { restaurant_id: restaurant, is_accounting: body.workplace === "accounting" }) };
     const op = body.action === "create"
-      ? db.from("hr_employee_cards").insert({ ...values, organization_id: org, owner_id: session.hrOwnerId ?? session.id })
+      ? db.from("hr_employee_cards").insert({ ...values, organization_id: org, owner_id: ownerId })
       : db.from("hr_employee_cards").update(values).eq("organization_id", org).eq("id", body.card);
     const { data, error } = await op.select(columns).maybeSingle();
     fail(error);
@@ -181,7 +190,7 @@ export const POST = apiRoute({ ...guard, rateLimit: { key: "hr-write", limit: 80
   if (!hrFieldsValid(body.form, body.fields)) throw new ApiError(422, "hr_invalid_fields");
   if (body.form === HR_JOB_FORM && (!isHrJobRole(body.fields.jobRole) || !(await loadHrJobTemplates(org)).some((entry) => entry.role_key === body.fields.jobRole))) throw new ApiError(422, "hr_invalid_fields");
   const op = body.revision === 0
-    ? db.from("hr_document_drafts").insert({ organization_id: org, owner_id: session.hrOwnerId ?? session.id, card_id: body.card, form_key: body.form, fields: body.fields })
+    ? db.from("hr_document_drafts").insert({ organization_id: org, owner_id: ownerId, card_id: body.card, form_key: body.form, fields: body.fields })
     : db.from("hr_document_drafts").update({ fields: body.fields, revision: body.revision + 1 })
       .eq("organization_id", org).eq("card_id", body.card).eq("form_key", body.form).eq("revision", body.revision);
   const { data, error } = await op.select(draftColumns).maybeSingle();

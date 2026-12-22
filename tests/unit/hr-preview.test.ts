@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { can, navForRole } from "@/lib/permissions";
 import { HR_FORMS, HR_SAMPLE_CARDS, isHrPreviewPhoto } from "@/lib/hr-preview";
 
-describe("owner-only HR preview", () => {
-  it("shows Documentation under More for the owner only", () => {
+describe("HR documentation preview", () => {
+  it("shows Documentation for owners, scoped restaurant admins and HR delegates", () => {
     expect(navForRole("owner")).toContainEqual({ key: "documentation", href: "/documentation", mobile: false, capability: "viewHrPreview" });
-    for (const role of ["accountant", "restaurant_admin"] as const) {
-      expect(navForRole(role).some((item) => item.key === "documentation")).toBe(false);
-      expect(can(role, "viewHrPreview")).toBe(false);
-    }
+    expect(navForRole("accountant").some((item) => item.key === "documentation")).toBe(false);
+    expect(can("accountant", "viewHrPreview")).toBe(false);
+    expect(can("restaurant_admin", "viewHrPreview")).toBe(true);
+    expect(navForRole("restaurant_admin").some((item) => item.key === "documentation")).toBe(true);
     expect(can(null, "viewHrPreview")).toBe(false);
   });
   it("provides twelve unique Ukrainian forms with distinct fields and separate sample profiles", () => {

@@ -67,3 +67,28 @@ it("uploads a private sanitary booklet image with the server's owner identity an
   m.row = null;
   expect((await GET(new NextRequest(`${url}?attachment=${attachment}`), ctx)).status).toBe(404);
 });
+
+it("allows assigned restaurant admins only, shares new cards with owner, and rejects other workplaces or deletes", async () => {
+  const own = "c12cd0cc-b21c-4bcb-9c33-6b7d75d70a99";
+  const other = "cc4b166e-6b83-4ace-a596-dfe084531eb1";
+  const admin = { ...m.session, role: "restaurant_admin", hrOwnerId: undefined, restaurantIds: [own] };
+  m.getSession.mockResolvedValue(admin);
+  const row = { id: card, restaurant_id: own };
+  m.from.mockImplementation((table: string) => {
+    const q = { select: () => q, eq: (k: string, v: string) => { m.eq(k, v); return q; },
+      insert: (data: unknown) => { m.insert(data); return q; },
+      maybeSingle: async () => ({ data: table === "hr_restaurant_workspaces" ? { owner_id: "owner" } : table === "restaurants" ? { id: own } : row, error: null }) };
+    return q;
+  });
+  const send = (body: unknown) => POST(new NextRequest(url, { method: "POST", body: JSON.stringify(body) }), ctx);
+  for (const workplace of [other, "", "accounting", undefined]) {
+    expect((await send({ action: "create", name: "Synthetic", position: "", department: "", workplace })).status).toBe(403);
+    expect((await send({ action: "edit", card, name: "Synthetic", position: "", department: "", workplace })).status).toBe(403);
+  }
+  expect(m.insert).not.toHaveBeenCalled();
+  expect((await send({ action: "create", name: "Synthetic", position: "", department: "", workplace: own })).status).toBe(200);
+  expect(m.insert).toHaveBeenCalledWith(expect.objectContaining({ owner_id: "owner", restaurant_id: own, is_accounting: false }));
+  expect((await send({ action: "deleteCard", card, confirmed: true })).status).toBe(403);
+  m.getSession.mockResolvedValue({ ...admin, restaurantIds: [] });
+  expect((await GET(new NextRequest(url), ctx)).status).toBe(403);
+});
