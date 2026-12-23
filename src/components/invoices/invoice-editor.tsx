@@ -232,10 +232,10 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     }
   }
 
-  async function markFix() {
+  async function markFix(reason?: string) {
     setBusy(true);
     try {
-      await api(`/api/invoices/${invoiceId}`, { method: "PATCH", body: { status: "needs_fix", review_comment: s.review_comment || null } });
+      await api(`/api/invoices/${invoiceId}`, { method: "PATCH", body: { status: "needs_fix", review_comment: reason ? [reason, s.review_comment].filter(Boolean).join(": ") : s.review_comment || null } });
       router.refresh();
     } catch (e) {
       toast(errorText(t, e), "error");
@@ -516,7 +516,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
         ) : null}
         {mode === "edit" && onCancel ? <Button variant="ghost" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button> : null}
         {mode === "confirm" && canMarkFix ? (
-          <Button variant="outline" onClick={markFix} disabled={busy}><Wrench /> {t("inv.markNeedsFix")}</Button>
+          <><Button variant="outline" onClick={() => markFix()} disabled={busy}><Wrench /> {t("inv.markNeedsFix")}</Button><Button variant="outline" onClick={() => markFix(t("inv.wrongStamp"))} disabled={busy}>{t("inv.wrongStamp")}</Button></>
         ) : null}
         <Button variant="success" size="lg" onClick={confirm} disabled={busy || !s.items.length || needsReview}>
           {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
