@@ -299,6 +299,7 @@ export const messages = {
   "inv.invalidGrossWeight": ["Брутто має бути не меншим за нетто (кг, до 3 знаків після коми).", "Брутто должно быть не меньше нетто (кг, до 3 знаков после запятой).", "Gross weight must be at least net weight (kg, up to 3 decimal places)."],
   "inv.unit": ["Од.", "Ед.", "Unit"],
   "inv.packagingDetails": ["Дані про упаковку", "Данные об упаковке", "Packaging details"],
+  "inv.packageOptionalHelp": ["Необов’язково. Вкажіть вагу або об’єм однієї упаковки, не загальну кількість.", "Необязательно. Укажите вес или объём одной упаковки, не общее количество.", "Optional. Enter the weight or volume of one package, not the total quantity."],
   "inv.price": ["Ціна за од.", "Цена за ед.", "Unit price"],
   "inv.lineDiscount": ["Знижка на позицію", "Скидка на позицию", "Line discount"],
   "inv.documentDiscount": ["Знижка на всю накладну", "Скидка на всю накладную", "Invoice discount"],

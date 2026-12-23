@@ -50,7 +50,9 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
   expect(unitFields[0]).toContain('value="кг" selected=""');
   expect(unitFields[2]).toContain('value="шт" selected=""');
   expect(markup.match(/aria-label="inv.qty"/g)).toHaveLength(3);
-  expect(markup).not.toContain("inv.pieceCapacity");
+  expect(markup).toContain("inv.pieceCapacity");
+  expect(markup.match(/aria-label="inv.packagingDetails"/g)).toHaveLength(3);
+  expect(markup.match(/aria-label="inv.packageMeasurement"/g)).toHaveLength(3);
   expect(markup).toMatch(/aria-label="inv.qty"[^>]*value="4"/);
   expect(markup).toContain("inv.photoReviewChecked");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*?inv.confirm<\/button>/);
@@ -114,6 +116,7 @@ it("renders editable Profit codes for confirmed lines without auto-changing reco
   expect(fields[3]).toContain('value="" selected=""');
   expect(markup.match(/>prod.profitSearch<\/button>/g)).toHaveLength(4);
   expect(markup).toContain("inv.saveChanges");
+  expect(markup.match(/aria-label="inv.packagingDetails"/g)).toHaveLength(4);
 });
 
 it("shows optional IBAN for photo drafts with a clear action when populated", () => {

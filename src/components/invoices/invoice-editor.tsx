@@ -19,6 +19,7 @@ import { isValidUkrainianIban, normalizeSupplierIban } from "@/lib/validation/in
 import { createProfitMatcher, profitName, searchProfit, type ProfitEntry } from "@/lib/profit-match";
 import { profitAliasKey, type InvoiceProfitAlias } from "@/lib/invoice-profit-code";
 import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
+import { InvoicePackagingFields } from "./invoice-packaging-fields";
 
 export const LOW_CONF = 0.8;
 
@@ -68,7 +69,6 @@ export interface EditorInitial {
 }
 
 const QUANTITY_UNITS = ["кг", "л", "шт"];
-const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
 export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false, manualDefaults, canEditWeights = false }: {
   invoiceId: string;
@@ -466,27 +466,10 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   {t("inv.useDiscountedTotal", { amount: discountedLineTotal(it)! })}
                 </Button> : null}
               </details>
-              {it.package_size || it.package_unit || ["пл", "уп", "ящ", "бан", "пач"].includes(unit) ? (
-                <details className="col-span-12 rounded-lg border border-line p-2">
-                  <summary className="cursor-pointer text-xs font-medium">{t("inv.packagingDetails")}</summary>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Field label={t(normalizeUnit(it.unit) === "шт" ? "inv.pieceCapacity" : "inv.packageCapacity")}>
-                    <Input className="h-9" inputMode="decimal" value={it.package_size}
-                      doubt={doubt(it.conf.package_size, it.package_size)} onChange={(e) => setItem(i, { package_size: e.target.value })} />
-                  </Field>
-                  <Field label={t("inv.packageMeasurement")}>
-                    <Select className="h-9" value={it.package_unit} onChange={(e) => setItem(i, { package_unit: e.target.value })}>
-                      <option value="">—</option>
-                      {PACKAGE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                      {it.package_unit && !PACKAGE_UNITS.includes(it.package_unit) ? <option value={it.package_unit}>{it.package_unit}</option> : null}
-                    </Select>
-                  </Field>
-                  {unit === "пл" && (!it.package_size || !PACKAGE_UNITS.includes(it.package_unit)) ? (
-                    <p className="col-span-2 text-xs text-yellow-800">{t("inv.packageMissing")}</p>
-                  ) : null}
-                  </div>
-                </details>
-              ) : null}
+              <InvoicePackagingFields unit={it.unit} size={it.package_size} measurement={it.package_unit}
+                sizeDoubt={doubt(it.conf.package_size, it.package_size)} measurementDoubt={doubt(it.conf.package_unit, it.package_unit)}
+                onSize={(value) => setItem(i, { package_size: value })}
+                onMeasurement={(value) => setItem(i, { package_unit: value })} />
               <div className="col-span-2 flex items-end justify-end sm:col-span-1">
                 <button type="button" onClick={() => setS({ ...s, items: s.items.filter((_, j) => j !== i) })} className="rounded-lg p-2 text-muted hover:bg-up-soft hover:text-up" aria-label={t("inv.removeLine")}>
                   <Trash2 className="size-4" />
