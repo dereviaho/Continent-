@@ -1,4 +1,5 @@
 "use client";
+import { isHouseholdLine } from "@/lib/profit-sync-validation";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -87,6 +88,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   const toast = useToast();
   const router = useRouter();
   const [s, setS] = useState(initial);
+  const householdOnly=mode==="confirm"&&s.items.length>0&&s.items.every(it=>isHouseholdLine({name_raw:it.name_raw,category_code:!it.product.product_id?categories.find(c=>c.id===it.newCategoryId)?.code:null}));
   const [fetchedAliases, setFetchedAliases] = useState<{ supplierId: string; aliases: InvoiceProfitAlias[] } | null>(null);
   useEffect(() => {
     const supplierId = s.supplier.id;
@@ -518,7 +520,8 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
         {mode === "confirm" && canMarkFix ? (
           <><Button variant="outline" onClick={() => markFix()} disabled={busy}><Wrench /> {t("inv.markNeedsFix")}</Button><Button variant="outline" onClick={() => markFix(t("inv.wrongStamp"))} disabled={busy}>{t("inv.wrongStamp")}</Button></>
         ) : null}
-        <Button variant="success" size="lg" onClick={confirm} disabled={busy || !s.items.length || needsReview}>
+        {householdOnly ? <p className="text-sm text-muted">{t("err.household_invoice_not_confirmed")}</p> : null}
+        <Button variant="success" size="lg" onClick={confirm} disabled={busy || !s.items.length || needsReview || householdOnly}>
           {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
           {busy ? t("inv.confirming") : mode === "edit" ? t("inv.saveChanges") : t("inv.confirm")}
         </Button>

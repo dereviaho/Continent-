@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 
 export type MoneyValue = string | number | null;
 export interface SyncSourceLine {
-  line_no: number; name_raw: string; profit_code: string | null; profit_code_set: boolean; catalogue_name?: string;
+  line_no: number; name_raw: string; profit_code: string | null; profit_code_set: boolean; catalogue_name?: string; category_code?: string | null; product_id?: string | null;
   quantity: MoneyValue; unit: string; unit_price: MoneyValue; line_total: MoneyValue;
   discount_amount: MoneyValue; discount_percent: MoneyValue; vat_rate: MoneyValue;
 }
@@ -62,4 +62,37 @@ export function validateNoVat(inv: SyncSourceInvoice, items: SyncSourceLine[], l
   const total=money(inv.total_amount,"Сума накладної");
   if (!prepared.reduce((a,l)=>a.plus(l.total),new Decimal(0)).eq(total) || (inv.subtotal!=null&&!money(inv.subtotal,"Підсумок").eq(total))) fail("Сума позицій не дорівнює сумі накладної.");
   return {lines:prepared,total:total.toFixed(2)};
+}
+
+
+// Match explicit categories or unambiguous household item names only; never drop a
+// food product just because its description mentions a package or cleaning.
+export function isHouseholdLine(line:Pick<SyncSourceLine,"name_raw"|"category_code">) {
+  if (["household","packaging"].includes(line.category_code??"")) return true;
+  const n=line.name_raw.normalize("NFKC").toLocaleLowerCase("uk").trim();
+  const patterns=[
+    /^(?:мішки|мешки)\s+для\s+(?:сміття|мусора)/u,
+    /^(?:засіб|средство|професійний засіб|helper засіб|clean up засіб|м-р клінер засіб)\s+(?:для|д\/|по)/u,
+    /^(?:туалетний|туалетная|туалетный)\s+па[пn][іiи]?[рp]/iu,
+    /^(?:серветк|салфетк|рушник|полотенц|рукавичк|рукавиц|перчатк|ганчірк|губк|кухонні ганчірк|мило|мыло|білизна|белизна|жавілар|пральний порошок|стиральный порошок|фольга|папір пергам|пергамент)/u,
+    /^(?:пакет(?:и|ів|ы|ов)?\s+(?:вакуум|папір|бумаж|zt-|\d|еко|эко|для столов)|контейнер\s+(?:напівпроз|прозор|пласт|тр\b)|ємність\s+супна|кришка\s+(?:pp|рр|d\d|д\/|для стак|стак)|крышка\s+(?:pp|для стак)|стакан(?:и|чики)?\s+(?:паперов|бумаж|ст|сг|\d+\s*мл)|соусник\s+з\s+криш|упаковка\s+sl[- ]?\d)/u,
+  ];
+  return patterns.some(p=>p.test(n));
+}
+/** Never mutate the original Continent receipt. For a mixed, explicit no-VAT,
+ * undiscounted invoice, build a separate subtotal for the food receipt only. */
+export function splitHouseholdInvoice<T extends SyncSourceInvoice>(inv:T,items:SyncSourceLine[]) {
+  if(!items.length)fail("Відсутні товарні рядки.");
+  const excluded=items.filter(isHouseholdLine), included=items.filter(l=>!isHouseholdLine(l));
+  if(excluded.length===0)return {invoice:inv,items:included,excludedCount:0,excludedTotal:"0.00",originalTotal:inv.total_amount};
+  const excludedTotal=excluded.reduce((sum,l)=>sum.plus(money(l.line_total,"Сума госптовару")),new Decimal(0));
+  if(included.length===0)return {invoice:inv,items:[],excludedCount:excluded.length,excludedTotal:excludedTotal.toFixed(2),originalTotal:inv.total_amount};
+  if(inv.vat_amount==null||!money(inv.vat_amount,"ПДВ").isZero()||(inv.vat_rate!=null&&!money(inv.vat_rate,"Ставка ПДВ").isZero()))
+    fail("Змішана накладна з ПДВ або невідомим ПДВ: потрібно звірити податковий розподіл.");
+  if((inv.discount_amount!=null&&!money(inv.discount_amount,"Знижка").isZero())||(inv.discount_percent!=null&&!money(inv.discount_percent,"Знижка").isZero()))
+    fail("Змішана накладна зі знижкою документа: розподіл потрібно звірити.");
+  const full=money(inv.total_amount,"Загальна сума"), food=included.reduce((sum,l)=>sum.plus(money(l.line_total,"Сума товару")),new Decimal(0));
+  if(excludedTotal.lt(0)||food.lt(0)||!food.plus(excludedTotal).eq(full)||(inv.subtotal!=null&&!money(inv.subtotal,"Підсумок").eq(full)))
+    fail("Сума продуктів та госптоварів не дорівнює вихідній накладній.");
+  return {invoice:{...inv,total_amount:food.toFixed(2),subtotal:food.toFixed(2)},items:included.map((l,i)=>({...l,line_no:i+1})),excludedCount:excluded.length,excludedTotal:excludedTotal.toFixed(2),originalTotal:full.toFixed(2)};
 }

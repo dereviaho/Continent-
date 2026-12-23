@@ -3,7 +3,7 @@ import { Pool, type PoolClient } from "pg";
 import { checkServerIdentity } from "node:tls";
 import Decimal from "decimal.js";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { canonicalUnit, normalizeNumber, normalizeReceiptNumber, samePartyName, validateNoVat, ProfitReview, type SyncSourceLine, type SyncSourceInvoice, type LocalProduct, type PreparedLine } from "@/lib/profit-sync-validation";
+import { canonicalUnit, normalizeNumber, normalizeReceiptNumber, samePartyName, validateNoVat, splitHouseholdInvoice, ProfitReview, type SyncSourceLine, type SyncSourceInvoice, type LocalProduct, type PreparedLine } from "@/lib/profit-sync-validation";
 
 type Config = {host:string;port:number;user:string;password:string;ca:string;restaurants:Record<string,{database:string;store:number}>};
 type Job = {invoice_id:string;organization_id:string;restaurant_id:string;source_version:number;status:string;attempts:number;destination_voucher_id:string|null;reason:string|null};
@@ -12,7 +12,7 @@ type Party={id:number;name:string;tax:Record<string,string|null>|null};
 type Route={vendorwh:number;recipientwh:number;voucherptype:number};
 type Header={voucherid:string;date:string;vouchernumber:string|null;deliverynumber:string|null;vendor:number;recipient:number;vendorwh:number;recipientwh:number;voucherptype:number;deliveryamount:string;deliveryamountn:string;processed:boolean;checked:boolean};
 type ReceiptLine={code:string;name:string|null;unit:string;qty:string;subunitq:string;price:string;total:string;netprice:string;nettotal:string;tax:number};
-type Result={status:"sent"|"existing"|"review"|"queued";message:string|null;id?:string;store?:number};
+type Result={status:"sent"|"existing"|"review"|"queued"|"excluded";message:string|null;id?:string;store?:number};
 const review=(message:string):never=>{throw new ProfitReview(message)};
 const eq=(a:string|number,b:string|number)=>new Decimal(a).eq(b);
 const config=():Config|null=>{
@@ -34,11 +34,11 @@ async function readLines(c:PoolClient,store:number,id:string) {
   return (await c.query<ReceiptLine>(`select mat_number::text AS code,mat_name AS name,trim(nsubunit) AS unit,totalunits AS qty,subunitq,unitprice AS price,totalamount AS total,unitprice_wovat AS netprice,totalamount_wovat AS nettotal,tax_id AS tax
     from public.v2_deliverydp0 where storeid=$1 and voucherid=$2 order by vseq`,[store,id])).rows;
 }
-async function findMatches(c:PoolClient,store:number,number:string,date:string,total:string) {
+async function findMatches(c:PoolClient,store:number,number:string,date:string,total:string,originalTotal=total) {
   return (await c.query<Header>(`select voucherid,deliverydate::text AS date,vouchernumber,deliverynumber,vendor,recipient,vendorwh,recipientwh,voucherptype,deliveryamount,deliveryamountn,processed,checked
     from public.v2_deliveryp0 where storeid=$1 and vouchertype=1 and
-    (regexp_replace(translate(lower(coalesce(vouchernumber,'')),'авекмнорстухі','abekmhopctyxi'),'[^[:alnum:]]','','g')=$2 or regexp_replace(translate(lower(coalesce(deliverynumber,'')),'авекмнорстухі','abekmhopctyxi'),'[^[:alnum:]]','','g')=$2 or (deliverydate=$3::date and (abs(deliveryamount-$4::numeric)<0.005 or abs(deliveryamountn-$4::numeric)<0.005)))
-    order by voucherid limit 20`,[store,normalizeReceiptNumber(number),date,total])).rows;
+    (regexp_replace(translate(lower(coalesce(vouchernumber,'')),'авекмнорстухі','abekmhopctyxi'),'[^[:alnum:]]','','g')=$2 or regexp_replace(translate(lower(coalesce(deliverynumber,'')),'авекмнорстухі','abekmhopctyxi'),'[^[:alnum:]]','','g')=$2 or (deliverydate=$3::date and (abs(deliveryamount-$4::numeric)<0.005 or abs(deliveryamountn-$4::numeric)<0.005 or abs(deliveryamount-$5::numeric)<0.005 or abs(deliveryamountn-$5::numeric)<0.005)))
+    order by voucherid limit 20`,[store,normalizeReceiptNumber(number),date,total,originalTotal])).rows;
 }
 function compareReceipt(h:Header,lines:ReceiptLine[],s:Source,items:PreparedLine[],total:string,vendor:number,recipient:number,route:Route|null,requireUnposted:boolean) {
   if (h.date!==s.invoice_date || h.vendor!==vendor || h.recipient!==recipient || !eq(h.deliveryamount,total)||!eq(h.deliveryamountn,total)
@@ -49,13 +49,13 @@ function compareReceipt(h:Header,lines:ReceiptLine[],s:Source,items:PreparedLine
   const expected=items.map(key).sort();
   return lines.map(key).sort().every((k,i)=>k===expected[i]);
 }
-async function transact(s:Source,items:SyncSourceLine[],c:PoolClient,store:number,write:boolean,stillCurrent:()=>Promise<boolean>,markWrite:()=>Promise<boolean>):Promise<Result>{
+async function transact(s:Source,items:SyncSourceLine[],c:PoolClient,store:number,write:boolean,originalTotal:string,stillCurrent:()=>Promise<boolean>,markWrite:()=>Promise<boolean>):Promise<Result>{
   await c.query(write?"begin":"begin read only");
   try {
     if (!s.invoice_number||!s.invoice_date||s.total_amount==null) review("Відсутні дата, номер або сума.");
     const date=s.invoice_date!,number=s.invoice_number!;
     if(write) await c.query("select pg_advisory_xact_lock(hashtext($1),$2)",[normalizeReceiptNumber(number),store]);
-    const found=await findMatches(c,store,number,date,String(s.total_amount));
+    const found=await findMatches(c,store,number,date,String(s.total_amount),originalTotal);
     if(found.length>1) review("Є кілька документів із таким номером або сумою. Повторний імпорт заборонено.");
     const vendors=(await c.query<Party>(`select contr_id AS id,contr_name AS name,(select jsonb_object_agg(key,value) from jsonb_each_text(to_jsonb(v)) where key ~* 'edrp|okpo|inn|tax|ident|ipn|ogrn|code') AS tax from public.contractors v`)).rows;
     const firms=(await c.query<Party>(`select firm_id AS id,description AS name,(select jsonb_object_agg(key,value) from jsonb_each_text(to_jsonb(v)) where key ~* 'edrp|okpo|inn|tax|ident|ipn|ogrn|code') AS tax from public.firms v`)).rows;
@@ -92,7 +92,7 @@ async function transact(s:Source,items:SyncSourceLine[],c:PoolClient,store:numbe
       from new_header h cross join input x join public.v2_matmasp0 m on m.mat_plu=x.code order by x.line returning voucherid
     ) select voucherid,count(*)::int AS n from new_line group by voucherid`,[store,date,route.voucherptype,vendor.id,recipient.id,route.vendorwh,route.recipientwh,number,JSON.stringify(prepared.lines)])).rows;
     if(inserted.length!==1||inserted[0].n!==items.length)review("Запис неповний. Транзакцію скасовано.");
-    const id=inserted[0].voucherid,readback=await findMatches(c,store,number,date,prepared.total);
+    const id=inserted[0].voucherid,readback=await findMatches(c,store,number,date,prepared.total,originalTotal);
     if(readback.length!==1||String(readback[0].voucherid)!==String(id)||!compareReceipt(readback[0],await readLines(c,store,id),s,prepared.lines,prepared.total,vendor.id,recipient.id,route,true))
       review("Перевірка назв, кількості або суми після запису не пройшла. Транзакцію скасовано.");
     if(!await stillCurrent())review("Накладну змінено під час запису. Транзакцію скасовано.");
@@ -125,24 +125,42 @@ export async function processProfitJob(invoiceId:string,orgId?:string){
     const {data:s,error}=await admin.from("invoices").select("id,organization_id,restaurant_id,version,status,supplier_id,supplier_name_raw,supplier_edrpou_raw,recipient_name,recipient_edrpou,invoice_number,invoice_date,total_amount,subtotal,vat_amount,vat_rate,discount_amount,discount_percent,math_issues").eq("id",invoiceId).eq("organization_id",job.organization_id).maybeSingle();
     if(error||!s||s.status!=="confirmed"||s.version!==job.source_version)review("Версію накладної змінено або документ недоступний.");
     const source=s as Source;
+    const {data:rows,error:err}=await admin.from("invoice_items").select("line_no,name_raw,product_id,profit_code,profit_code_set,quantity,unit,unit_price,line_total,discount_amount,discount_percent,vat_rate").eq("invoice_id",invoiceId).eq("organization_id",job.organization_id).order("line_no");
+    if(err||!rows?.length)review("Не вдалося отримати товарні рядки.");
+    const all=rows as SyncSourceLine[];
+    const productIds=Array.from(new Set(all.flatMap(l=>l.product_id?[l.product_id]:[])));
+    if(productIds.length){
+      const {data:products,error:productsError}=await admin.from("products").select("id,category_id").eq("organization_id",job.organization_id).in("id",productIds);
+      if(productsError)review("Не вдалося отримати категорії товарів.");
+      const categoryIds=Array.from(new Set((products??[]).flatMap(p=>p.category_id?[p.category_id]:[])));
+      if(categoryIds.length){
+        const {data:categories,error:categoryError}=await admin.from("product_categories").select("id,code").eq("organization_id",job.organization_id).in("id",categoryIds);
+        if(categoryError)review("Не вдалося звірити господарські товари.");
+        for(const item of all)item.category_code=categories?.find(c=>c.id===products?.find(p=>p.id===item.product_id)?.category_id)?.code??null;
+      }
+    }
+    const split=splitHouseholdInvoice(source,all);
+    if(!split.items.length){
+      result={status:"excluded",message:"Лише господарські товари ("+split.excludedCount+" позицій). До Profit не передано."};
+    }else{
     if(Array.isArray(source.math_issues)&&source.math_issues.length)review("Математика накладної не сходиться. Звірте оригінал.");
     const dest=cfg.restaurants[job.restaurant_id];if(!dest)review("Для ресторану не налаштовано базу Profit.");
-    const {data:rows,error:err}=await admin.from("invoice_items").select("line_no,name_raw,profit_code,profit_code_set,quantity,unit,unit_price,line_total,discount_amount,discount_percent,vat_rate").eq("invoice_id",invoiceId).eq("organization_id",job.organization_id).order("line_no");
-    if(err||!rows?.length)review("Не вдалося отримати товарні рядки.");
-    const list=rows as SyncSourceLine[];
+    const list=split.items;
     const codes=Array.from(new Set(list.map(l=>l.profit_code).filter((l):l is string=>!!l)));
     const {data:cats,error:catError}=await admin.from("profit_catalogue").select("code,name").eq("organization_id",job.organization_id).in("code",codes);
     if(catError)review("Довідник Profit недоступний.");
     for(const item of list)item.catalogue_name=cats?.find(c=>c.code===item.profit_code)?.name;
     pool=new Pool({host:cfg.host,port:cfg.port,database:dest.database,user:cfg.user,password:cfg.password,ssl:{ca:cfg.ca,rejectUnauthorized:true,checkServerIdentity:(_,cert)=>checkServerIdentity(cfg.host,cert)},max:1,connectionTimeoutMillis:6000,statement_timeout:10000});
     const c=await pool.connect();
-    try{result=await transact(source,list,c,dest.store,process.env.PROFIT_AUTO_WRITE_ENABLED==="true",async()=>{
+    try{result=await transact(split.invoice,list,c,dest.store,process.env.PROFIT_AUTO_WRITE_ENABLED==="true",String(split.originalTotal??split.invoice.total_amount),async()=>{
         const {data:v}=await admin.from("invoices").select("version,status").eq("id",invoiceId).eq("organization_id",job.organization_id).maybeSingle();
         return v?.status==="confirmed"&&v.version===job.source_version;
       },async()=>{
         const {data:m}=await admin.from("profit_sync_jobs").update({write_started:true,updated_at:new Date().toISOString()}).eq("invoice_id",invoiceId).eq("source_version",job.source_version).eq("status","processing").eq("write_started",false).select("invoice_id").maybeSingle();
         return !!m;
       });}finally{c.release()}
+    if(split.excludedCount&&["sent","existing","queued"].includes(result.status))result.message=(result.message?result.message+" ":"")+"До Profit: лише продукти "+split.invoice.total_amount+" грн. Госптовари ("+split.excludedCount+" позицій, "+split.excludedTotal+" грн) залишено у Continent Control.";
+    }
   } catch(e) {result={status:"review",message:e instanceof ProfitReview?e.message:"Помилка з'єднання або запису Profit. Перевірте вручну перед повторною спробою."}}
   finally{if(pool)await pool.end().catch(()=>{})}
   const {data:completed}=await admin.from("profit_sync_jobs").update({status:result.status,reason:result.message,destination_voucher_id:result.id??null,destination_store:result.store??null,updated_at:new Date().toISOString()}).eq("invoice_id",invoiceId).eq("source_version",job.source_version).eq("status","processing").select("invoice_id").maybeSingle();
