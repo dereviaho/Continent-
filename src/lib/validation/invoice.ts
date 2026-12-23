@@ -33,8 +33,14 @@ const supplierIban = z.string().max(100).transform((value) => normalizeSupplierI
 
 const optionalDiscountPercent = optionalDecimal.refine((v) => v === null || Number(v) <= 100, { message: "invalid_number" });
 
+// Article numbers are identifiers, not quantities or Profit catalogue codes.
+export const invoiceArticleSchema = z.string().trim().max(100)
+  .refine((v) => !/[\x00-\x1f\x7f]/.test(v))
+  .transform((v) => v || null).nullable().optional();
+
 export const confirmItemSchema = z.object({
   name_raw: z.string().trim().min(1).max(500),
+  article_number: invoiceArticleSchema,
   product_id: z.string().uuid().nullable().optional(),
   profit_code: z.string().trim().min(1).max(100).nullable().optional(),
   line_profit_code: z.string().trim().min(1).max(100).nullable().optional(),

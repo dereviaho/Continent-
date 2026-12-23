@@ -1,3 +1,4 @@
+import { getCollectionAccess } from "@/lib/collection-access";
 import { requireSession } from "@/lib/auth";
 import { navForRole, can } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
@@ -8,12 +9,13 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
-  if (session.role === "hr_editor") return <HrShell>{children}</HrShell>;
+  const collection=await getCollectionAccess();
+  if (session.role === "hr_editor") return <HrShell collection={collection.view}>{children}</HrShell>;
   const supabase = await createClient();
   const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.id).is("read_at", null);
   return (
     <AppShell
-      nav={navForRole(session.role).filter((item) => !session.isDemoOrg || item.key !== "documentation").map(({ key, href, mobile }) => ({ key, href, mobile }))}
+      nav={navForRole(session.role).filter((item) => (!session.isDemoOrg || item.key !== "documentation") && (item.key !== "collection" || collection.view)).map(({ key, href, mobile }) => ({ key, href, mobile }))}
       user={{ name: session.fullName, role: session.role, org: session.organizationName }}
       unread={count ?? 0}
       isDemo={session.isDemoOrg}

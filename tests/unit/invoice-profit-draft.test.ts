@@ -23,7 +23,7 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
     prices_include_vat: true, due_date: "", review_comment: "", conf: {},
     items: [
       line("r0", "Соус солодкий Чилі Сонячна Долина", 0.72),
-      line("r1", "Абсент Вінснт", 0.95),
+      { ...line("r1", "Абсент Вінснт", 0.95), article_number: "00017" },
       { ...line("r2", "Соус солодкий Чилі", 0.96), unit: "шт", quantity: "4" },
     ],
   };
@@ -50,6 +50,8 @@ it("renders the selected Profit codes in OCR draft rows before photo confirmatio
   expect(unitFields[0]).toContain('value="кг" selected=""');
   expect(unitFields[2]).toContain('value="шт" selected=""');
   expect(markup.match(/aria-label="inv.qty"/g)).toHaveLength(3);
+  expect(markup.match(/aria-label="inv.articleNumber"/g)).toHaveLength(3);
+  expect(markup).toMatch(/aria-label="inv.articleNumber"[^>]*value="00017"/);
   expect(markup).toContain("inv.pieceCapacity");
   expect(markup.match(/aria-label="inv.packagingDetails"/g)).toHaveLength(3);
   expect(markup.match(/aria-label="inv.packageMeasurement"/g)).toHaveLength(3);

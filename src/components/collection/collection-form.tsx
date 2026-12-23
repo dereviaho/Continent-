@@ -1,26 +1,31 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { api, errorText } from "@/lib/client-api";
-import { COLLECTION_ROWS, collectionCell, collectionSchema, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionCell, collectionSchema, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
 import { cn } from "@/lib/utils";
+import { CollectionPhotos } from "./collection-photos";
 
-export function CollectionForm({ restaurantId, restaurantName, reportDate, report }: { restaurantId: string; restaurantName: string; reportDate: string; report: CollectionReport | null }) {
+export function CollectionForm({ canEdit, organizationId, restaurantId, restaurantName, reportDate, report }: { canEdit: boolean; organizationId: string; restaurantId: string; restaurantName: string; reportDate: string; report: CollectionReport | null }) {
   const { t } = useT(); const router = useRouter();
   const [amounts, setAmounts] = useState(report?.amounts ?? {});
-  const [note, setNote] = useState(report?.note ?? "");
+  const note = report?.note ?? "";
+  const [banquets, setBanquets] = useState<BanquetPrepayment[]>(report?.banquet_prepayments?.length ? report.banquet_prepayments : [{amount:"",banquetDate:"",note:""}]);
   const [version, setVersion] = useState(report?.version ?? null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const change = (key:string,value:string) => {setAmounts(old=>({...old,[key]:value}));setDirty(true);setMessage("");setError(false);};
+  const changeBanquet = (i: number, key: keyof BanquetPrepayment, value: string) => {
+    setBanquets(old=>old.map((entry,index)=>index===i?{...entry,[key]:value}:entry));setDirty(true);setMessage("");setError(false);
+  };
   async function save(e: React.FormEvent) {
-    e.preventDefault(); setMessage(""); setError(false);
-    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(amounts).filter(([,v])=>v.trim()!=="")),note});
+    e.preventDefault(); if(!canEdit)return; setMessage(""); setError(false);
+    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(amounts).filter(([,v])=>v.trim()!=="")),note,banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
     if(!payload.success){setError(true);setMessage(t("collection.invalid"));return;}
     setBusy(true);
     try{
@@ -33,21 +38,33 @@ export function CollectionForm({ restaurantId, restaurantName, reportDate, repor
     <div className="overflow-hidden rounded-xl border border-line bg-white">
       <table className="w-full table-fixed border-collapse text-sm">
         <thead><tr className="bg-canvas"><th className="w-[52%] border-b border-r border-line p-3 text-left">{t("collection.row")}</th><th className="border-b border-line p-3 text-right">{restaurantName}</th></tr></thead>
-        <tbody>{COLLECTION_ROWS.map(row=>{
+        <tbody>{collectionRowsFor([restaurantName]).map(row=>{
           const kind="kind" in row?row.kind:null;
-          if(kind==="heading")return <tr key={row.key}><th colSpan={2} className="border-b border-t border-line bg-yellow-200 px-3 py-2 text-left font-semibold">{row.label}</th></tr>;
-          return <tr key={row.key} className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
+
+          return <Fragment key={row.key}>
+          {row.key==="channel_subtotal"&&<>
+            {banquets.map((entry,index)=><Fragment key={index}>
+              <tr className="border-t border-line"><th scope="row" className="px-3 py-2 text-left font-medium">{t("collection.banquet")} {index+1}</th><td className="border-l border-line p-1.5"><Input aria-label={t("collection.banquet")+" "+(index+1)} inputMode="decimal" value={entry.amount} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"amount",e.target.value)} className="text-right" placeholder="—" /></td></tr>
+              <tr><td colSpan={2} className="border-b border-line p-3 space-y-2">
+                <label className="block text-xs">{t("collection.banquetDate")}<Input type="date" value={entry.banquetDate} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"banquetDate",e.target.value)} className="mt-1" /></label>
+                <label className="block text-xs">{t("collection.banquetNote")}<Textarea value={entry.note} maxLength={500} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"note",e.target.value)} className="mt-1" /></label>
+                {canEdit&&<Button type="button" variant="ghost" size="sm" disabled={busy||!canEdit} onClick={()=>{setBanquets(old=>old.filter((_,i)=>i!==index));setDirty(true);setMessage("");}}>{t("common.delete")}</Button>}
+              </td></tr>
+            </Fragment>)}
+            {canEdit&&<tr><td colSpan={2} className="border-b border-line p-2"><Button type="button" variant="outline" disabled={busy||banquets.length>=MAX_BANQUET_PREPAYMENTS} onClick={()=>setBanquets(old=>[...old,{amount:"",banquetDate:"",note:""}])}>{t("collection.addBanquet")}</Button></td></tr>}
+          </>}
+          <tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
             <th scope="row" className="break-words border-b border-r border-line px-3 py-1.5 text-left font-medium" aria-label={collectionCell(row)}>{row.label}</th>
-            <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={amounts[row.key]??""} onChange={e=>change(row.key,e.target.value)} disabled={busy} className="h-9 text-right tabular" placeholder="—" /></td>
-          </tr>;
+            <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={amounts[row.key]??""} onChange={e=>change(row.key,e.target.value)} disabled={busy||!canEdit} className="h-9 text-right tabular" placeholder="—" /></td>
+          </tr></Fragment>;
         })}</tbody>
       </table>
     </div>
-    <label className="block text-sm font-medium">{t("collection.note")}<Textarea value={note} maxLength={1000} disabled={busy} onChange={e=>{setNote(e.target.value);setDirty(true);setMessage("");}} className="mt-1" /></label>
-    <div className="sticky bottom-20 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white p-3 lg:bottom-3">
+    <CollectionPhotos canUpload={canEdit} organizationId={organizationId} restaurantId={restaurantId} reportDate={reportDate} saved={version!==null} />
+    {canEdit&&<div className="sticky bottom-20 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white p-3 lg:bottom-3">
       <Button type="submit" disabled={busy||(!dirty&&version!==null)}>{busy? t("collection.saving"):t("common.save")}</Button>
       {message?<span role={error?"alert":"status"} className={error?"text-sm text-up":"text-sm text-down"}>{message}</span>:null}
       {!message&&dirty?<span className="text-xs text-muted">{t("collection.unsaved")}</span>:null}
-    </div>
+    </div>}
   </form>;
 }

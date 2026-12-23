@@ -11,7 +11,7 @@ const MAX_INVOICES = 400;
 const MAX_LINES = 20_000;
 const PAGE = 500;
 const HEADERS = "id,invoice_number,invoice_date,status,currency,discount_amount,discount_percent,subtotal,vat_amount,total_amount,prices_include_vat,vat_rate,supplier_name_raw,supplier_edrpou_raw,supplier_legal_type,recipient_name,recipient_legal_type,recipient_edrpou,suppliers(name,edrpou),restaurants(name)";
-const LINES = "id,invoice_id,line_no,name_raw,quantity,gross_weight,unit,package_size,package_unit,unit_price,line_total,discount_amount,discount_percent,vat_rate,profit_code,profit_code_set,products(profit_code)";
+const LINES = "id,invoice_id,line_no,name_raw,article_number,quantity,gross_weight,unit,package_size,package_unit,unit_price,line_total,discount_amount,discount_percent,vat_rate,profit_code,profit_code_set,products(profit_code)";
 interface Invoice {
   id: string; invoice_number: string | null; invoice_date: string | null; status: string; currency: string;
   discount_amount?: number | null; discount_percent?: number | null; subtotal: number | null; vat_amount: number | null; total_amount: number | null; prices_include_vat: boolean; vat_rate: number | null;
@@ -22,7 +22,7 @@ interface Invoice {
   recognition?: { extraction?: Extraction } | null;
 }
 interface Line {
-  id: string; invoice_id: string; line_no: number; name_raw: string;
+  id: string; invoice_id: string; line_no: number; name_raw: string; article_number?: string | null;
   quantity: number | string | null; gross_weight?: number | string | null; unit: string | null; unit_price: number | string | null; line_total: number | string | null;
   discount_amount?: number | null; discount_percent?: number | null; package_size: number | string | null; package_unit: string | null; vat_rate: number | string | null;
   profit_code: string | null; profit_code_set: boolean; products: { profit_code: string | null } | null;
@@ -102,7 +102,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
         status: headerRows[i].status, supplier: headerRows[i].supplier, currency: headerRows[i].currency };
       if (inv.status === "confirmed") return (linesByInvoice.get(inv.id) ?? []).map((x) => ({
         ...common, line: x.line_no, name: x.name_raw,
-        code: invoiceLineProfitCode(x),
+        code: invoiceLineProfitCode(x), article: x.article_number,
         quantity: x.quantity, grossWeight: x.gross_weight, unit: x.unit, packageSize: x.package_size, packageUnit: x.package_unit,
         price: x.unit_price, discountAmount: x.discount_amount, discountPercent: x.discount_percent, total: x.line_total, vatRate: x.vat_rate,
       }));
@@ -148,6 +148,7 @@ export const GET = apiRoute({ capability: "exportData", rateLimit: { limit: 30, 
         { header: "#", key: "line", type: "number", width: 6 },
         { header: t("inv.itemName"), key: "name", width: 38 },
         { header: t("prod.profitCode"), key: "code", type: "text", width: 17 },
+        ...(lineRows.some(row => row.article != null) ? [{ header: t("inv.articleNumber"), key: "article", type: "text" as const, width: 20 }] : []),
         { header: t("inv.qty") + (lineRows.some(row => row.grossWeight != null) ? " / " + t("inv.netWeight") : ""), key: "quantity", type: "number", width: 18 },
         ...(lineRows.some(row => row.grossWeight != null) ? [{ header: t("inv.grossWeight"), key: "grossWeight", type: "number" as const, width: 14 }] : []),
         { header: t("inv.unit"), key: "unit", width: 12 },
