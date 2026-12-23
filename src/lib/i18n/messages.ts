@@ -620,6 +620,7 @@ export const messages = {
   // Помилки API
   "err.forbidden": ["Недостатньо прав", "Недостаточно прав", "Insufficient permissions"],
   "err.rate_limited": ["Забагато запитів. Зачекайте трохи.", "Слишком много запросов. Подождите немного.", "Too many requests. Please wait."],
+  "err.household_invoice_not_confirmed": ["Господарська накладна залишається непідтвердженою і не передається у Profit.", "Хозяйственная накладная остаётся неподтверждённой и не передаётся в Profit.", "A household-only invoice remains unconfirmed and is not transferred to Profit."],
   "err.validation_error": ["Перевірте правильність заповнення полів", "Проверьте правильность заполнения полей", "Please check the form fields"],
   "err.internal_error": ["Внутрішня помилка сервера", "Внутренняя ошибка сервера", "Internal server error"],
   "err.network": ["Помилка мережі. Перевірте зʼєднання.", "Ошибка сети. Проверьте соединение.", "Network error. Check your connection."],

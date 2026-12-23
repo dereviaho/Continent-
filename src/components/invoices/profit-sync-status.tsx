@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 type Locale="uk"|"ru"|"en";
 const copy={
-  uk:{title:"Передача у Profit",approve:"Підтвердити для Profit",waiting:"Очікує погодження Юлії",queued:"У черзі",processing:"Перевіряється",review:"Потрібна звірка",sent:"Передано у Profit",existing:"Вже є у Profit",error:"Не вдалося погодити. Оновіть сторінку і перевірте накладну."},
-  ru:{title:"Передача в Profit",approve:"Подтвердить для Profit",waiting:"Ожидает подтверждения Юлии",queued:"В очереди",processing:"Проверяется",review:"Требуется сверка",sent:"Передано в Profit",existing:"Уже есть в Profit",error:"Не удалось подтвердить. Обновите страницу и проверьте накладную."},
-  en:{title:"Profit transfer",approve:"Approve for Profit",waiting:"Awaiting accountant approval",queued:"Queued",processing:"Checking",review:"Needs review",sent:"Transferred to Profit",existing:"Already in Profit",error:"Approval failed. Refresh and review the invoice."},
+  uk:{title:"Передача у Profit",approve:"Підтвердити для Profit",waiting:"Очікує погодження Юлії",queued:"У черзі",processing:"Перевіряється",review:"Потрібна звірка",sent:"Передано у Profit",existing:"Вже є у Profit",excluded:"Госптовари · не передаються",error:"Не вдалося погодити. Оновіть сторінку і перевірте накладну."},
+  ru:{title:"Передача в Profit",approve:"Подтвердить для Profit",waiting:"Ожидает подтверждения Юлии",queued:"В очереди",processing:"Проверяется",review:"Требуется сверка",sent:"Передано в Profit",existing:"Уже есть в Profit",excluded:"Хозтовары · не передаются",error:"Не удалось подтвердить. Обновите страницу и проверьте накладную."},
+  en:{title:"Profit transfer",approve:"Approve for Profit",waiting:"Awaiting accountant approval",queued:"Queued",processing:"Checking",review:"Needs review",sent:"Transferred to Profit",existing:"Already in Profit",excluded:"Household supplies · excluded",error:"Approval failed. Refresh and review the invoice."},
 };
 type Job={status:string;reason:string|null;destination_voucher_id:string|null;write_started:boolean};
 export function ProfitSyncStatus({invoiceId,version,job,canApprove,locale}:{invoiceId:string;version:number;job:Job|null;canApprove:boolean;locale:Locale}){

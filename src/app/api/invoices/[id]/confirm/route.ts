@@ -1,3 +1,4 @@
+import { isHouseholdLine } from "@/lib/profit-sync-validation";
 import { after } from "next/server";
 import { processProfitJob } from "@/lib/profit-sync.server";
 import { apiRoute, ApiError, dbError, parseJson, uuid } from "@/lib/api";
@@ -36,6 +37,18 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
     const linked = !it.product_id && it.profit_code ? linkedProducts.get(it.profit_code) : undefined;
     return { ...it, unit: normalizeUnit(it.unit), package_unit: it.package_unit ? normalizeUnit(it.package_unit) : null, ...(linked ? { product_id: linked, new_product: null } : {}) };
   });
+  const {data:invoiceBefore,error:invoiceError}=await supabase.from("invoices").select("status").eq("id",id).maybeSingle();
+  if(invoiceError)dbError(invoiceError);
+  if(!invoiceBefore)throw new ApiError(404,"invoice_not_found");
+  if(invoiceBefore.status!=="confirmed"){
+    const ids=Array.from(new Set(items.flatMap(l=>l.product_id?[l.product_id]:[])));
+    const {data:products,error:productError}=ids.length ? await supabase.from("products").select("id,category_id").in("id",ids) : {data:[],error:null};
+    if(productError)dbError(productError);
+    const {data:categories,error:categoryError}=await supabase.from("product_categories").select("id,code").eq("organization_id",session.organizationId);
+    if(categoryError)dbError(categoryError);
+    if(items.length&&items.every(l=>isHouseholdLine({name_raw:l.name_raw,category_code:categories?.find(c=>c.id===(l.product_id?products?.find(p=>p.id===l.product_id)?.category_id:l.new_product?.category_id))?.code??null})))
+      throw new ApiError(422,"household_invoice_not_confirmed");
+  }
   const admin = createAdminClient();
   const { data: tol } = await admin.from("settings").select("value").eq("organization_id", session.organizationId).eq("key", "math_tolerance").maybeSingle();
   const mathIssues = checkInvoiceMath({
