@@ -304,6 +304,7 @@ export const messages = {
   "inv.saveChanges": ["Зберегти зміни", "Сохранить изменения", "Save changes"],
   "inv.confirming": ["Підтвердження…", "Подтверждение…", "Confirming…"],
   "inv.confirmed": ["Накладну підтверджено", "Накладная подтверждена", "Invoice confirmed"],
+  "inv.wrongStamp": ["Невірний штамп", "Неправильный штамп", "Incorrect stamp"],
   "inv.markNeedsFix": ["Позначити «Потребує виправлення»", "Отметить «Требует исправления»", "Mark as needs correction"],
   "inv.retry": ["Розпізнати повторно", "Распознать повторно", "Re-run recognition"],
   "inv.original": ["Оригінал документа", "Оригинал документа", "Original document"],
