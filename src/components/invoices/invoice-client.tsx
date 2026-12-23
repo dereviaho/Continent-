@@ -87,7 +87,7 @@ export function ConfirmedEditToggle(props: {
   const { t } = useT();
   const [editing, setEditing] = useState(false);
   if (editing && props.canEdit) {
-    return <InvoiceEditor invoiceId={props.invoiceId} version={props.version} initial={props.initial} mode="edit" categories={props.categories}
+    return <InvoiceEditor invoiceId={props.invoiceId} version={props.version} initial={props.initial} mode="edit" canEditWeights categories={props.categories}
       suppliers={props.suppliers} profitCatalogue={props.profitCatalogue} canMarkFix={false} tolerance={props.tolerance} onCancel={() => setEditing(false)} />;
   }
   return (

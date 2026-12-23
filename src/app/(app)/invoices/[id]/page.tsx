@@ -30,7 +30,7 @@ import { normalizeSupplierIban, recognizedSupplierIban } from "@/lib/validation/
 type Recognition = { extraction?: Extraction; matches?: LineSuggestion[]; demo?: boolean; manual?: boolean; supplier_id?: string | null } | null;
 
 interface ItemRow {
-  id: string; profit_code: string | null; profit_code_set: boolean; line_no: number; name_raw: string; product_id: string | null; quantity: string | number; unit: string; unit_price: string | number;
+  id: string; profit_code: string | null; profit_code_set: boolean; line_no: number; name_raw: string; product_id: string | null; quantity: string | number; gross_weight: string | number | null; unit: string; unit_price: string | number;
   discount_amount: number | null; discount_percent: number | null; line_total: string | number; vat_rate: string | number | null; package_size: string | number | null; package_unit: string | null; products: { name: string; base_unit: string; profit_code: string | null } | null;
 }
 
@@ -52,7 +52,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const orgWide = can(session.role, "viewFinance");
   const [{ data: files }, { data: items }, { data: alerts }, { data: categories }, { data: suppliers }, { data: settings }, payments, { data: revisions }] = await Promise.all([
     supabase.from("invoice_files").select("id, original_name, mime_type, size_bytes, page_no").eq("invoice_id", id).order("page_no"),
-    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, unit, unit_price, line_total, discount_amount, discount_percent, vat_rate, package_size, package_unit, profit_code, profit_code_set, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
+    supabase.from("invoice_items").select("id, line_no, name_raw, product_id, quantity, gross_weight, unit, unit_price, line_total, discount_amount, discount_percent, vat_rate, package_size, package_unit, profit_code, profit_code_set, products(name, base_unit, profit_code)").eq("invoice_id", id).order("line_no"),
     supabase.from("price_alerts").select("id, invoice_item_id, previous_price, new_price, diff, diff_pct, direction, previous_date, previous_invoice_id, unit, products(name)").eq("invoice_id", id),
     supabase.from("product_categories").select("id, code, name").eq("is_archived", false).order("sort_order"),
     supabase.from("suppliers").select("id, name, edrpou").eq("is_archived", false).order("name").limit(2000),
@@ -168,7 +168,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     review_comment: inv.review_comment ?? "",
     items: itemRows.map((it) => ({
       key: it.id, name_raw: it.name_raw, unit: it.unit,
-      ...editorNumericFields({ quantity: it.quantity, unit_price: it.unit_price, line_total: it.line_total,
+      ...editorNumericFields({ quantity: it.quantity, gross_weight: it.gross_weight, unit_price: it.unit_price, line_total: it.line_total,
         discount_amount: it.discount_amount, discount_percent: it.discount_percent, package_size: it.package_size, vat_rate: it.vat_rate }),
       package_unit: it.package_unit ?? "",
       product: { product_id: it.product_id, product_label: it.products?.name ?? null, product_unit: it.products?.base_unit ?? null, profit_code: it.products?.profit_code ?? null },
@@ -266,7 +266,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                                 catalogue={profitCatalogue} /> : null}
                               {it.products?.name && it.products.name !== it.name_raw ? <div className="text-xs text-muted">{it.name_raw}</div> : null}
                             </Td>
-                            <Td className="text-right">{formatNumber(it.quantity, locale)} {it.unit}</Td>
+                            <Td className="text-right">{it.gross_weight != null ? <div className="text-xs text-muted">{t("inv.netWeight")}</div> : null}{formatNumber(it.quantity, locale)} {it.unit}
+                              {it.gross_weight != null ? <div className="text-xs text-muted">{t("inv.grossWeight")}: {formatNumber(it.gross_weight, locale)} {it.unit}</div> : null}
+                            </Td>
                             <Td className="text-right">{formatMoney(it.unit_price, locale)}</Td>
                             <Td className="text-right font-medium">{formatMoney(it.line_total, locale)}
                               {it.discount_amount != null || it.discount_percent != null ? <div className="text-xs font-normal text-muted">
@@ -319,7 +321,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {reviewable ? (
                 <>
                   <h2 className="mb-3 text-base font-semibold">{t("inv.reviewTitle")}</h2>
-                  <InvoiceEditor key={`${status}:${inv.version}`} invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" categories={cats} suppliers={sups}
+                  <InvoiceEditor key={`${status}:${inv.version}`} invoiceId={id} version={inv.version} initial={fromRecognition()} mode="confirm" canEditWeights={can(session.role, "editConfirmedInvoices")} categories={cats} suppliers={sups}
                     canMarkFix={status === "pending_review"} tolerance={tolerance} profitCatalogue={profitCatalogue} profitAliases={profitAliases} profitAliasSupplierId={profitAliasSupplierId} requirePhotoReview={Boolean(files?.length)} manualDefaults={manualDefaults} />
                 </>
               ) : null}

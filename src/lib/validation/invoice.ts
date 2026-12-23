@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { normalizeUnit } from "../normalize";
+import { validGrossWeight } from "../invoice-weight";
 import { decimalString, isoDate, optionalDecimal, optionalIsoDate, optionalText } from "./common";
 
 /** Ukrainian IBAN only: 29 characters and an ISO 7064 mod-97 checksum. */
@@ -46,6 +48,7 @@ export const confirmItemSchema = z.object({
     .nullable()
     .optional(),
   quantity: decimalString,
+  gross_weight: optionalDecimal.optional(),
   unit: z.string().trim().min(1).max(20),
   unit_price: decimalString,
   line_total: decimalString,
@@ -55,7 +58,7 @@ export const confirmItemSchema = z.object({
   package_size: optionalDecimal,
   package_unit: optionalText(20),
   confidence: z.record(z.string(), z.number()).nullable().optional(),
-});
+}).refine((item) => validGrossWeight(item.gross_weight, item.quantity, normalizeUnit(item.unit)), { path: ["gross_weight"], message: "invalid_gross_weight" });
 
 export const confirmSchema = z.object({
   version: z.number().int().positive(),
