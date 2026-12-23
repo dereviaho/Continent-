@@ -38,6 +38,17 @@ export function samePartyName(source: string, target: string) {
   const matches=(x: string,y: string) => x===y || (x.length===1 && y.startsWith(x)) || (y.length===1&&x.startsWith(y));
   return a.every(x=>b.some(y=>matches(x,y))) && b.every(y=>a.some(x=>matches(x,y)));
 }
+/** Export-only zero-VAT default for manually entered cash invoices approved by
+ * the accountant, or a receipt that explicitly states a zero rate. Never
+ * infer zero from a photographed receipt with unknown VAT. */
+export function normalizeNoVat<T extends SyncSourceInvoice>(inv:T, items:SyncSourceLine[], manualCash:boolean):T {
+  if (inv.vat_amount != null) return inv;
+  if (!manualCash && (inv.vat_rate == null || !money(inv.vat_rate,"Ставка ПДВ").isZero())) return inv;
+  if ((inv.vat_rate != null && !money(inv.vat_rate,"Ставка ПДВ").isZero()) ||
+      items.some(l=>l.vat_rate!=null&&!money(l.vat_rate,"ПДВ рядка").isZero())) return inv;
+  // The amount/quantity and document-total checks still run on the export projection.
+  return {...inv,vat_amount:"0"};
+}
 export function validateNoVat(inv: SyncSourceInvoice, items: SyncSourceLine[], local: LocalProduct[]) {
   if (!inv.invoice_number || !normalizeNumber(inv.invoice_number) || !inv.invoice_date) fail("Номер або дата відсутні.");
   if (!inv.supplier_name_raw || !inv.recipient_name) fail("Не вказано постачальника або юридичного одержувача.");
@@ -87,7 +98,7 @@ export function splitHouseholdInvoice<T extends SyncSourceInvoice>(inv:T,items:S
   if(excluded.length===0)return {invoice:inv,items:included,excludedCount:0,excludedTotal:"0.00",originalTotal:inv.total_amount};
   const excludedTotal=excluded.reduce((sum,l)=>sum.plus(money(l.line_total,"Сума госптовару")),new Decimal(0));
   if(included.length===0)return {invoice:inv,items:[],excludedCount:excluded.length,excludedTotal:excludedTotal.toFixed(2),originalTotal:inv.total_amount};
-  if(inv.vat_amount==null||!money(inv.vat_amount,"ПДВ").isZero()||(inv.vat_rate!=null&&!money(inv.vat_rate,"Ставка ПДВ").isZero()))
+  if(inv.vat_amount==null||!money(inv.vat_amount,"ПДВ").isZero()||(inv.vat_rate!=null&&!money(inv.vat_rate,"Ставка ПДВ").isZero())||items.some(l=>l.vat_rate!=null&&!money(l.vat_rate,"ПДВ рядка").isZero()))
     fail("Змішана накладна з ПДВ або невідомим ПДВ: потрібно звірити податковий розподіл.");
   if((inv.discount_amount!=null&&!money(inv.discount_amount,"Знижка").isZero())||(inv.discount_percent!=null&&!money(inv.discount_percent,"Знижка").isZero()))
     fail("Змішана накладна зі знижкою документа: розподіл потрібно звірити.");

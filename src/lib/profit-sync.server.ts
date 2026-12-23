@@ -3,11 +3,11 @@ import { Pool, type PoolClient } from "pg";
 import { checkServerIdentity } from "node:tls";
 import Decimal from "decimal.js";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { canonicalUnit, normalizeNumber, normalizeReceiptNumber, samePartyName, validateNoVat, splitHouseholdInvoice, ProfitReview, type SyncSourceLine, type SyncSourceInvoice, type LocalProduct, type PreparedLine } from "@/lib/profit-sync-validation";
+import { canonicalUnit, normalizeNumber, normalizeReceiptNumber, samePartyName, validateNoVat, normalizeNoVat, splitHouseholdInvoice, ProfitReview, type SyncSourceLine, type SyncSourceInvoice, type LocalProduct, type PreparedLine } from "@/lib/profit-sync-validation";
 
 type Config = {host:string;port:number;user:string;password:string;ca:string;restaurants:Record<string,{database:string;store:number}>};
 type Job = {invoice_id:string;organization_id:string;restaurant_id:string;source_version:number;status:string;attempts:number;destination_voucher_id:string|null;reason:string|null};
-type Source = SyncSourceInvoice & {id:string;organization_id:string;restaurant_id:string;version:number;status:string;supplier_id:string|null;math_issues:unknown};
+type Source = SyncSourceInvoice & {id:string;organization_id:string;restaurant_id:string;version:number;status:string;supplier_id:string|null;math_issues:unknown;cash_purchase:boolean;recognition:{manual?:boolean}|null};
 type Party={id:number;name:string;tax:Record<string,string|null>|null};
 type Route={vendorwh:number;recipientwh:number;voucherptype:number};
 type Header={voucherid:string;date:string;vouchernumber:string|null;deliverynumber:string|null;vendor:number;recipient:number;vendorwh:number;recipientwh:number;voucherptype:number;deliveryamount:string;deliveryamountn:string;processed:boolean;checked:boolean};
@@ -122,7 +122,7 @@ export async function processProfitJob(invoiceId:string,orgId?:string){
   let result:Result;
   let pool:Pool|undefined;
   try {
-    const {data:s,error}=await admin.from("invoices").select("id,organization_id,restaurant_id,version,status,supplier_id,supplier_name_raw,supplier_edrpou_raw,recipient_name,recipient_edrpou,invoice_number,invoice_date,total_amount,subtotal,vat_amount,vat_rate,discount_amount,discount_percent,math_issues").eq("id",invoiceId).eq("organization_id",job.organization_id).maybeSingle();
+    const {data:s,error}=await admin.from("invoices").select("id,organization_id,restaurant_id,version,status,supplier_id,supplier_name_raw,supplier_edrpou_raw,recipient_name,recipient_edrpou,invoice_number,invoice_date,total_amount,subtotal,vat_amount,vat_rate,discount_amount,discount_percent,math_issues,cash_purchase,recognition").eq("id",invoiceId).eq("organization_id",job.organization_id).maybeSingle();
     if(error||!s||s.status!=="confirmed"||s.version!==job.source_version)review("Версію накладної змінено або документ недоступний.");
     const source=s as Source;
     const {data:rows,error:err}=await admin.from("invoice_items").select("line_no,name_raw,product_id,profit_code,profit_code_set,quantity,unit,unit_price,line_total,discount_amount,discount_percent,vat_rate").eq("invoice_id",invoiceId).eq("organization_id",job.organization_id).order("line_no");
@@ -139,7 +139,7 @@ export async function processProfitJob(invoiceId:string,orgId?:string){
         for(const item of all)item.category_code=categories?.find(c=>c.id===products?.find(p=>p.id===item.product_id)?.category_id)?.code??null;
       }
     }
-    const split=splitHouseholdInvoice(source,all);
+    const split=splitHouseholdInvoice(normalizeNoVat(source,all,source.cash_purchase===true&&source.recognition?.manual===true),all);
     if(!split.items.length){
       result={status:"excluded",message:"Лише господарські товари ("+split.excludedCount+" позицій). До Profit не передано."};
     }else{
