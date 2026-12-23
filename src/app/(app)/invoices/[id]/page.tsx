@@ -1,3 +1,4 @@
+import { ProfitSyncStatus } from "@/components/invoices/profit-sync-status";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Download, FileText, Loader2, Sparkles } from "lucide-react";
@@ -69,6 +70,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const otherCat = cats.find((c) => c.code === "other")?.id ?? "";
 
   const status = inv.status as string;
+  const profitSyncConfigured=Boolean(process.env.PROFIT_DATABASE_CONFIG);
+  const profitSyncJob=profitSyncConfigured&&status==="confirmed" ? (await supabase.from("profit_sync_jobs").select("status,reason,destination_voucher_id,write_started").eq("invoice_id",id).maybeSingle()).data : null;
+  const canApproveProfit=session.role==="accountant" && session.id===process.env.PROFIT_REVIEW_USER_ID;
   const reviewable = ["pending_review", "needs_fix", "recognition_error", "uploaded"].includes(status) && status !== "recognizing";
 
   const profitCatalogue: ProfitEntry[] = [];
@@ -204,6 +208,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
+      {profitSyncConfigured && status==="confirmed" ? <ProfitSyncStatus invoiceId={id} version={inv.version} job={profitSyncJob} canApprove={canApproveProfit} locale={locale} /> : null}
       {status === "confirmed" && inv.cash_purchase ? (
         <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm font-medium">{t("inv.cashPurchase")}</p>
       ) : null}

@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { processProfitJob } from "@/lib/profit-sync.server";
 import { apiRoute, ApiError, dbError, parseJson, uuid } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { confirmSchema } from "@/lib/validation/invoice";
@@ -10,6 +12,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * Підтвердження (або редагування підтвердженої) накладної.
  * Уся робота з БД — в одній транзакції (RPC confirm_invoice). Права перевіряються в БД від імені користувача.
  */
+export const maxDuration=60;
 export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", rateLimit: { limit: 60, windowSec: 300, key: "confirm" } }, async (req, { params, session }) => {
   const id = uuid.parse(params.id);
   const body = await parseJson(req, confirmSchema);
@@ -82,5 +85,6 @@ export const POST = apiRoute<{ id: string }>({ capability: "confirmInvoices", ra
 
   await notifyPriceIncreases(id);
   if (mathIssues.length > 0) await notifyInvoiceEvent("amount_mismatch", id);
+  after(() => processProfitJob(id, session.organizationId).catch(() => {}));
   return { ok: true, result: data, math_issues: mathIssues };
 });
