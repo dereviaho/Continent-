@@ -1,0 +1,21 @@
+import { apiRoute, ApiError, dbError, parseJson } from "@/lib/api";
+import { collectionSchema } from "@/lib/cash-collection";
+import { createClient } from "@/lib/supabase/server";
+
+export const POST = apiRoute({ capability: "manageCollection", rateLimit: { limit: 120, windowSec: 300, key: "collection" } }, async (req, { session }) => {
+  const body = await parseJson(req, collectionSchema);
+  if (session.role === "restaurant_admin" && !session.restaurantIds.includes(body.restaurantId)) throw new ApiError(403, "forbidden");
+  const db = await createClient();
+  const { data: restaurant, error: readError } = await db.from("restaurants").select("id").eq("organization_id", session.organizationId)
+    .eq("id", body.restaurantId).eq("is_archived", false).maybeSingle();
+  if (readError) dbError(readError);
+  if (!restaurant) throw new ApiError(404, "not_found");
+  const values = { amounts: body.amounts, note: body.note };
+  const result = body.version === null
+    ? await db.from("cash_collection_reports").insert({ organization_id: session.organizationId, restaurant_id: body.restaurantId, report_date: body.reportDate, ...values }).select("version,updated_at").single()
+    : await db.from("cash_collection_reports").update(values).eq("organization_id", session.organizationId).eq("restaurant_id", body.restaurantId)
+      .eq("report_date", body.reportDate).eq("version", body.version).select("version,updated_at").maybeSingle();
+  if (result.error?.code === "23505" || (!result.error && !result.data)) throw new ApiError(409, "version_conflict");
+  if (result.error) dbError(result.error);
+  return result.data;
+});
