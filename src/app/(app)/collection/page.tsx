@@ -1,10 +1,13 @@
+import { Fragment } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { requireCapability } from "@/lib/auth";
+import { notFound, redirect } from "next/navigation";
+import { requireSession } from "@/lib/auth";
+import { getCollectionAccess } from "@/lib/collection-access";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { COLLECTION_ROWS, collectionCell, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionRowAppliesTo, collectionCell, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
 import { CollectionForm } from "@/components/collection/collection-form";
@@ -12,17 +15,20 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export default async function CollectionPage({searchParams}:{searchParams:Promise<{day?:string;restaurant?:string}>}){
-  const session=await requireCapability("manageCollection");
+  const session=await requireSession();
+  const access=await getCollectionAccess();
+  if(!access.view)redirect(session.role==="hr_editor"?"/documentation":"/?denied=1");
   const [params,{t,locale},db]=await Promise.all([searchParams,getT(),createClient()]);
   const day=params.day&&validInvoiceExportDay(params.day)?params.day:kyivDay();
-  const directory=await db.from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
+  const directory=await (session.role==="hr_editor"?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(directory.error)return <p role="alert">{t("collection.loadError")}</p>;
   const restaurants=(directory.data??[]).filter(r=>session.role!=="restaurant_admin"||session.restaurantIds.includes(r.id));
   const chosen=params.restaurant?restaurants.find(r=>r.id===params.restaurant):restaurants.length===1?restaurants[0]:undefined;
   if(params.restaurant&&!chosen)notFound();
-  const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
+  const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
   if(reports.error)return <p role="alert">{t("collection.loadError")}</p>;
   const byRestaurant=new Map((reports.data as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
+  const banquetCount=Math.max(1,...restaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
   const href=(restaurant?:string)=>"/collection?"+new URLSearchParams({day,...(restaurant?{restaurant}:{})});
   return <div className="space-y-4">
     <PageHeader title={t("nav.collection")} />
@@ -31,11 +37,11 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
-      {session.role!=="restaurant_admin"&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>Excel</Link>:null}
+      {access.edit&&session.role!=="restaurant_admin"&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>Excel</Link>:null}
     </form>
     <p className="text-sm text-muted">{t("collection.manualNote")}</p>
     {restaurants.length===0?<p>{t("common.noData")}</p>:chosen?
-      <CollectionForm key={chosen.id+day} restaurantId={chosen.id} restaurantName={chosen.name} reportDate={day} report={byRestaurant.get(chosen.id)??null}/>:
+      <CollectionForm key={chosen.id+day} canEdit={access.edit} organizationId={session.organizationId} restaurantId={chosen.id} restaurantName={chosen.name} reportDate={day} report={byRestaurant.get(chosen.id)??null}/>:
       <>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {restaurants.map(r=><Link key={r.id} href={href(r.id)} className="rounded-xl border border-line bg-white p-4 hover:border-graphite/40">
@@ -44,14 +50,17 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
         </div>
         <div className="overflow-x-auto rounded-xl border border-line bg-white">
           <table className="w-full min-w-[650px] border-collapse text-sm"><thead><tr className="bg-canvas"><th className="sticky left-0 min-w-44 border-b border-r border-line bg-canvas p-3 text-left">{t("collection.row")}</th>{restaurants.map(r=><th key={r.id} className="min-w-32 border-b border-r border-line p-3 text-right"><Link href={href(r.id)}>{r.name}</Link></th>)}</tr></thead>
-          <tbody>{COLLECTION_ROWS.map(row=>{
+          <tbody>{collectionRowsFor(restaurants.map(r=>r.name)).map(row=>{
             const kind="kind" in row?row.kind:null;
-            if(kind==="heading")return <tr key={row.key}><th colSpan={restaurants.length+1} className="border-y border-line bg-yellow-200 px-3 py-2 text-left">{row.label}</th></tr>;
+
             const bg=kind==="subtotal"?"bg-slate-100":"bg-white";
-            return <tr key={row.key} className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
+            return <Fragment key={row.key}>{row.key==="channel_subtotal"&&Array.from({length:banquetCount},(_,index)=><Fragment key={index}>
+              <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquet")} {index+1}</th>{restaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="border-b border-r border-line p-2 text-right">{entry?formatNumber(entry.amount,locale,2):"—"}</td>})}</tr>
+              <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquetDate")} / {t("collection.banquetNote")}</th>{restaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="whitespace-pre-wrap break-words border-b border-r border-line p-2">{entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):"—"}</td>})}</tr>
+            </Fragment>)}<tr className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
               <th scope="row" aria-label={collectionCell(row)} className={cn("sticky left-0 border-b border-r border-line p-2 text-left",bg)}>{row.label}</th>
-              {restaurants.map(r=>{const value=byRestaurant.get(r.id)?.amounts[row.key];return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
-            </tr>;
+              {restaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?byRestaurant.get(r.id)?.amounts[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
+            </tr></Fragment>;
           })}</tbody></table>
         </div>
       </>}

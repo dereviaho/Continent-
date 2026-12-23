@@ -8,10 +8,10 @@ export function isManualInvoice(recognition: { manual?: boolean } | null | undef
 export function manualInvoiceDefaults(invoiceId: string, createdAt: string) {
   return { invoiceNumber: `CC-${invoiceId.toUpperCase()}`, invoiceDate: kyivDay(new Date(createdAt)) };
 }
-type ManualLine = { gross_weight?: string; name_raw: string; quantity: string; unit_price: string; line_total: string; discount_amount?: string; discount_percent?: string };
+type ManualLine = { article_number?: string; gross_weight?: string; name_raw: string; quantity: string; unit_price: string; line_total: string; discount_amount?: string; discount_percent?: string };
 export function prepareManualLines<T extends ManualLine>(items: T[]) {
   return items.flatMap((item, index) => {
-    if (![item.name_raw, item.quantity, item.unit_price, item.line_total, item.discount_amount, item.discount_percent, item.gross_weight].some(v => v?.trim())) return [];
+    if (![item.name_raw, item.quantity, item.unit_price, item.line_total, item.discount_amount, item.discount_percent, item.gross_weight, item.article_number].some(v => v?.trim())) return [];
     const quantity = parseDecimal(item.quantity);
     const price = parseDecimal(item.unit_price);
     const derived = quantity && price && quantity.gt(0) && price.gte(0)

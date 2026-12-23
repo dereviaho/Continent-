@@ -26,6 +26,7 @@ export const LOW_CONF = 0.8;
 export interface EditorItem {
   key: string;
   name_raw: string;
+  article_number?: string;
   quantity: string;
   gross_weight?: string;
   unit: string;
@@ -204,6 +205,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           edit_reason: mode === "edit" ? editReason : null,
           items: submissionLines.map(({ item: it, index: i, lineTotal }) => ({
             name_raw: it.name_raw,
+            article_number: it.article_number?.trim() || null,
             product_id: it.product.product_id,
             ...(mode === "edit" && it.savedLineProfitCode === undefined && it.chosenProfitCode === undefined ? {} : { line_profit_code: profitCodes[i] }),
             remember_profit_code: typeof it.chosenProfitCode === "string",
@@ -381,6 +383,14 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                   ...(mode === "confirm" && profitName(e.target.value) !== profitName(it.name_raw)
                     ? { product: { product_id: null, product_label: null, product_unit: null } } : {}),
                 })} className="h-9" />
+              </div>
+              {/* Keep the article available even if OCR/catalogue categorization is wrong. */}
+              <div className="col-span-12">
+                <Field label={t("inv.articleNumber")}>
+                  <Input aria-label={t("inv.articleNumber")} maxLength={100} value={it.article_number ?? ""}
+                    onChange={(e) => setItem(i, { article_number: e.target.value })} className="h-9" />
+                </Field>
+                <p className="mt-1 text-xs text-muted">{t("inv.articleNumberHelp")}</p>
               </div>
               <div className="col-span-12 sm:col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{t(canEditWeights && unit === "кг" ? "inv.netWeight" : "inv.qty")}</span>

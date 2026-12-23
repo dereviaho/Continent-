@@ -40,6 +40,10 @@ export const COLLECTION_ROWS = [
   { key: "total", label: "Всього", kind: "total" },
   { key: "expenses", label: "Витрати", kind: "total" },
   { key: "collected", label: "Здано", kind: "total" },
+] as const;
+
+// Keep old keys valid so historical reports cannot be lost by the new form.
+const LEGACY_ROWS = [
   { key: "group_ab", label: "а+в", kind: "heading" },
   { key: "ab_50", label: "50" },
   { key: "ab_balance", label: "залишок" },
@@ -59,20 +63,45 @@ export const COLLECTION_ROWS = [
   { key: "final_total", label: "", kind: "total", accessibleLabel: "Останній підсумок" },
 ] as const;
 
-export const COLLECTION_KEYS = COLLECTION_ROWS.filter(row => !("kind" in row && row.kind === "heading")).map(row => row.key);
+export const COLLECTION_KEYS = [...COLLECTION_ROWS, ...LEGACY_ROWS].filter(row => !("kind" in row && row.kind === "heading")).map(row => row.key);
 export const COLLECTION_KEY_SET = new Set<string>(COLLECTION_KEYS);
 export type CollectionAmounts = Record<string, string>;
+export function collectionPermissions(role: string, grant: {can_edit:boolean}|null) {
+  const full=role==="owner"||role==="restaurant_admin";
+  return {view:full||Boolean(grant&&(role==="accountant"||role==="hr_editor")),edit:full||Boolean(grant?.can_edit&&role==="accountant")};
+}
+const LIMITED_RESTAURANTS = new Set(["happygrill","happygrillbar","kinkao","хеппігрільбар","хеппигрильбар","кінкао","кинкао"]);
+const NO_HOOKAH = new Set(["kinkao","кінкао","кинкао","kolybahause","kolybahouse","колиба","колибахаус","ranchoelgaucho","ранчоельгаучо","ранчоэльгаучо"]);
+const nameKey = (name: string) => name.toLocaleLowerCase("uk").replace(/[^\p{L}\p{N}]/gu,"");
+const limitedRows = new Set<string>(["minibar", "hotel", "house_rent", "sauna", "nanny"]);
+export function collectionRowAppliesTo(key: string, restaurantName: string) {
+  if (limitedRows.has(key) && LIMITED_RESTAURANTS.has(nameKey(restaurantName))) return false;
+  if (key === "hookah" && NO_HOOKAH.has(nameKey(restaurantName))) return false;
+  return true;
+}
+export function collectionRowsFor(restaurantNames: string[]) {
+  return COLLECTION_ROWS.filter(row => restaurantNames.some(name => collectionRowAppliesTo(row.key, name)));
+}
+
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
+export const banquetPrepaymentSchema = z.object({
+  amount: amountSchema.refine(v => Number(v) > 0),
+  banquetDate: z.string().refine(v => v === "" || validInvoiceExportDay(v)),
+  note: z.string().trim().max(500),
+}).strict();
+export type BanquetPrepayment = z.infer<typeof banquetPrepaymentSchema>;
+export const MAX_BANQUET_PREPAYMENTS = 50;
 export const collectionSchema = z.object({
   restaurantId: z.string().uuid(),
   reportDate: z.string().refine(validInvoiceExportDay),
   version: z.number().int().min(1).max(2147483646).nullable(),
   amounts: z.record(z.string(), amountSchema).refine(v => Object.keys(v).every(k => COLLECTION_KEY_SET.has(k))),
   note: z.string().trim().max(1000),
+  banquetPrepayments: z.array(banquetPrepaymentSchema).max(MAX_BANQUET_PREPAYMENTS).optional(),
 }).strict();
-export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; version: number; updated_at: string };
+export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
 export function collectionCell(row: typeof COLLECTION_ROWS[number]) {
   return "accessibleLabel" in row ? row.accessibleLabel : row.label;
 }

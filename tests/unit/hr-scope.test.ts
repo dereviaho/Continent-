@@ -14,6 +14,9 @@ describe("Documentation-only identity", () => {
     expect(isHrOnly({ cc_scope: "hr_only" })).toBe(true);
     expect(isHrOnly({ role: "hr_editor" })).toBe(false);
     expect(hrPathAllowed("/documentation")).toBe(true);
+    expect(hrPathAllowed("/collection")).toBe(true);
+    expect(hrPathAllowed("/api/collection")).toBe(false);
+    expect(hrPathAllowed("/api/collection/export")).toBe(false);
     expect(hrPathAllowed("/api/documentation")).toBe(true);
     for (const path of ["/", "/invoices", "/api/invoices", "/api/export/invoice-workbook", "/documentation/other", "/api/documentation-else", "/settings"]) {
       expect(hrPathAllowed(path)).toBe(false);
