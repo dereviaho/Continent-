@@ -13,6 +13,7 @@ import { checkInvoiceMath, discountedInvoiceTotal, discountedLineTotal, hasInvoi
 import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { manualInvoiceTotal, prepareManualLines } from "@/lib/manual-invoice";
+import { validGrossWeight } from "@/lib/invoice-weight";
 import { normalizeUnit } from "@/lib/normalize";
 import { isValidUkrainianIban, normalizeSupplierIban } from "@/lib/validation/invoice";
 import { createProfitMatcher, profitName, searchProfit, type ProfitEntry } from "@/lib/profit-match";
@@ -25,6 +26,7 @@ export interface EditorItem {
   key: string;
   name_raw: string;
   quantity: string;
+  gross_weight?: string;
   unit: string;
   unit_price: string;
   line_total: string;
@@ -68,7 +70,7 @@ export interface EditorInitial {
 const QUANTITY_UNITS = ["кг", "л", "шт"];
 const PACKAGE_UNITS = ["л", "мл", "кг", "г"];
 
-export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false, manualDefaults }: {
+export function InvoiceEditor({ invoiceId, version, initial, mode, categories, suppliers, canMarkFix, tolerance, onCancel, profitCatalogue = [], profitAliases = [], profitAliasSupplierId = null, requirePhotoReview = false, manualDefaults, canEditWeights = false }: {
   invoiceId: string;
   version: number;
   initial: EditorInitial;
@@ -82,6 +84,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
   profitAliases?: readonly InvoiceProfitAlias[];
   profitAliasSupplierId?: string | null;
   requirePhotoReview?: boolean;
+  canEditWeights?: boolean;
   manualDefaults?: { invoiceNumber: string; invoiceDate: string };
 }) {
   const { t } = useT();
@@ -168,6 +171,9 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
       !item.name_raw.trim() || !item.quantity.trim() || !item.unit_price.trim()))) {
       toast(t("inv.manualLineRequired"), "error"); return;
     }
+    if (submissionLines.some(({ item }) => !validGrossWeight(item.gross_weight, item.quantity, normalizeUnit(item.unit)))) {
+      toast(t("inv.invalidGrossWeight"), "error"); return;
+    }
     const iban = s.cashPurchase ? "" : normalizeSupplierIban(s.supplier_iban);
     if (iban && !isValidUkrainianIban(iban)) { toast(t("err.supplier_iban_invalid"), "error"); return; }
     if ((!s.cashPurchase || mode === "edit") && s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
@@ -203,6 +209,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
             remember_profit_code: typeof it.chosenProfitCode === "string",
             new_product: it.product.product_id ? null : { name: it.name_raw, category_id: it.newCategoryId || null, unit: it.unit },
             quantity: it.quantity,
+            ...(canEditWeights ? { gross_weight: normalizeUnit(it.unit) === "кг" ? it.gross_weight || null : null } : {}),
             unit: it.unit,
             unit_price: it.unit_price,
             line_total: lineTotal,
@@ -376,16 +383,25 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                 })} className="h-9" />
               </div>
               <div className="col-span-12 sm:col-span-6">
-                <span className="mb-1 block text-[11px] text-muted">{t("inv.qty")}</span>
+                <span className="mb-1 block text-[11px] text-muted">{t(canEditWeights && unit === "кг" ? "inv.netWeight" : "inv.qty")}</span>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,auto)] gap-2">
-                  <Input aria-label={t("inv.qty")} inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)}
+                  <Input aria-label={t(canEditWeights && unit === "кг" ? "inv.netWeight" : "inv.qty")} inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)}
                     onChange={(e) => setItem(i, { quantity: e.target.value })} />
                   <Select aria-label={t("inv.unit")} value={unit} doubt={doubt(it.conf.unit, it.unit)}
-                    onChange={(e) => setItem(i, { unit: e.target.value })}>
+                    onChange={(e) => setItem(i, { unit: e.target.value, ...(e.target.value !== "кг" ? { gross_weight: "" } : {}) })}>
                     {!unit && <option value="" disabled>—</option>}
                     {units.map((value) => <option key={value} value={value}>{value}</option>)}
                   </Select>
                 </div>
+                {canEditWeights && unit === "кг" ? (
+                  <div className="mt-2">
+                    <Field label={t("inv.grossWeight")}>
+                      <Input aria-label={t("inv.grossWeight")} inputMode="decimal" value={it.gross_weight ?? ""}
+                        onChange={(e) => setItem(i, { gross_weight: e.target.value })} />
+                    </Field>
+                    <p className="mt-1 text-xs text-muted">{t("inv.netWeightHelp")}</p>
+                  </div>
+                ) : null}
               </div>
               <div className="col-span-12 sm:col-span-6">
                 <span className="mb-1 block text-[11px] text-muted">{t("inv.linkProduct")}</span>

@@ -4,6 +4,7 @@ const invoice:SyncSourceInvoice={invoice_number:"ABC-1",invoice_date:"2026-12-23
 const line:SyncSourceLine={line_no:1,name_raw:"Огірок",profit_code:"122066",profit_code_set:true,catalogue_name:"Огірок",quantity:"2",unit:"кг",unit_price:"15",line_total:"30",discount_amount:null,discount_percent:null,vat_rate:"0"};
 const local:LocalProduct={code:"122066",name:"Огірок",unit:"кг        ",tax:1};
 describe("safe Profit transfer",()=>{
+ it("transfers net quantity, not gross weight",()=>{const weighed={...line, quantity:"2",gross_weight:"2.4"};expect(validateNoVat(invoice,[weighed],[local]).lines[0].qty).toBe("2")});
  it("preserves names code quantities and exact amounts",()=>expect(validateNoVat(invoice,[line],[local])).toEqual({total:"30.00",lines:[{line:1,code:"122066",name:"Огірок",qty:"2",unit:"кг",price:"15",total:"30.00",tax:1}]}));
  it("rejects unknown VAT, taxed receipts and mismatched totals",()=>{expect(()=>validateNoVat({...invoice,vat_amount:null},[line],[local])).toThrow();expect(()=>validateNoVat({...invoice,vat_amount:"5"},[line],[local])).toThrow();expect(()=>validateNoVat({...invoice,total_amount:"31"},[line],[local])).toThrow()});
  it("never assumes pieces and kilograms are interchangeable",()=>expect(()=>validateNoVat(invoice,[line],[{...local,unit:"шт."}])).toThrow());
