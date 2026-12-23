@@ -92,7 +92,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <PeriodFilter base="/invoices" sp={sp} period={f.period} from={f.from} to={f.to} t={t} />
 
       <details className="group mb-4" open={Boolean(f.q || f.product || f.restaurant || f.supplier || f.status || f.payment || f.amountFrom || f.amountTo) || undefined}>
-      <summary className="mb-2 flex cursor-pointer list-none items-center justify-between rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium md:hidden">
+      <summary className="mb-2 flex cursor-pointer list-none items-center justify-between rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium">
         <span className="flex items-center gap-2"><Search className="size-4" /> {t("common.search")} · {t("common.filter")}</span>
         <span className="text-muted group-open:rotate-180">▾</span>
       </summary>
