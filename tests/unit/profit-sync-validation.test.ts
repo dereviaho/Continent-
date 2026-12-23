@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { validateNoVat, samePartyName, normalizeNumber, normalizeReceiptNumber, canonicalUnit, splitHouseholdInvoice, isHouseholdLine, type SyncSourceInvoice,type SyncSourceLine,type LocalProduct } from "@/lib/profit-sync-validation";
+import { validateNoVat, normalizeNoVat, samePartyName, normalizeNumber, normalizeReceiptNumber, canonicalUnit, splitHouseholdInvoice, isHouseholdLine, type SyncSourceInvoice,type SyncSourceLine,type LocalProduct } from "@/lib/profit-sync-validation";
 const invoice:SyncSourceInvoice={invoice_number:"ABC-1",invoice_date:"2026-12-23",supplier_name_raw:"ФОП Тест",supplier_edrpou_raw:null,recipient_name:"ФОП Приймач",recipient_edrpou:null,total_amount:"30.00",subtotal:"30.00",vat_amount:"0",vat_rate:"0",discount_amount:null,discount_percent:null};
 const line:SyncSourceLine={line_no:1,name_raw:"Огірок",profit_code:"122066",profit_code_set:true,catalogue_name:"Огірок",quantity:"2",unit:"кг",unit_price:"15",line_total:"30",discount_amount:null,discount_percent:null,vat_rate:"0"};
 const local:LocalProduct={code:"122066",name:"Огірок",unit:"кг        ",tax:1};
@@ -23,4 +23,29 @@ describe("household receipts",()=>{
  it("keeps the source total and exports only food subtotal",()=>{const source={...invoice,total_amount:"50",subtotal:"50"};const split=splitHouseholdInvoice(source,[line,cleaning]);expect(source.total_amount).toBe("50");expect(split.invoice.total_amount).toBe("30.00");expect(split.excludedTotal).toBe("20.00");expect(split.items.length).toBe(1);expect(validateNoVat(split.invoice,split.items,[local]).total).toBe("30.00")});
  it("does not export a household-only invoice even when tax is unknown",()=>expect(splitHouseholdInvoice({...invoice,vat_amount:null},[cleaning]).items).toEqual([]));
  it("holds mixed invoices when taxes, discounts or the original total cannot be allocated safely",()=>{expect(()=>splitHouseholdInvoice({...invoice,vat_amount:"8",total_amount:"58"},[line,cleaning])).toThrow();expect(()=>splitHouseholdInvoice({...invoice,total_amount:"50",subtotal:"50",discount_amount:"2"},[line,cleaning])).toThrow();expect(()=>splitHouseholdInvoice({...invoice,total_amount:"99"},[line,cleaning])).toThrow();});
+});
+
+
+describe("approved manual cash receipts without VAT",()=>{
+ const source={...invoice,vat_amount:null,vat_rate:null};
+ it("allows a manual cash receipt with absent tax fields without modifying its stored invoice",()=>{
+   const n=normalizeNoVat(source,[{...line,vat_rate:null}],true);
+   expect(source.vat_amount).toBeNull();
+   expect(validateNoVat(n,[{...line,vat_rate:null}],[local]).total).toBe("30.00");
+ });
+ it("allows omitted VAT amount if the invoice explicitly shows a zero rate",()=>{
+   expect(normalizeNoVat({...source,vat_rate:"0"},[line],false).vat_amount).toBe("0");
+ });
+ it("does not assume unknown tax on a photographed receipt",()=>{
+   expect(normalizeNoVat(source,[line],false).vat_amount).toBeNull();
+ });
+ it("never hides positive document or line VAT",()=>{
+   expect(normalizeNoVat({...source,vat_rate:"20"},[line],true).vat_amount).toBeNull();
+   expect(normalizeNoVat(source,[{...line,vat_rate:"20"}],true).vat_amount).toBeNull();
+   expect(normalizeNoVat({...source,vat_amount:"5"},[line],true).vat_amount).toBe("5");
+ });
+ it("still requires recipient and exact arithmetic",()=>{
+   expect(()=>validateNoVat(normalizeNoVat({...source,recipient_name:null},[line],true),[line],[local])).toThrow();
+   expect(()=>validateNoVat(normalizeNoVat({...source,total_amount:"31"},[line],true),[line],[local])).toThrow();
+ });
 });

@@ -185,6 +185,8 @@ export const messages = {
   "inv.legalTov": ["ТОВ", "ТОВ", "Limited company"],
   "inv.supplierIban": ["IBAN постачальника з накладної", "IBAN поставщика из накладной", "Supplier IBAN on the invoice"],
   "inv.cashPurchase": ["Товар за готівку", "Товар за наличные", "Cash purchase"],
+  "inv.nonCashPurchase": ["Товар за безготівку", "Товар по безналу", "Non-cash purchase"],
+  "inv.cashRecipientHint": ["Для збереження необов’язково; для передачі в Profit потрібно зазначити юридичного одержувача.", "Для сохранения необязательно; для передачи в Profit нужен юридический получатель.", "Optional for saving; the legal recipient is required for Profit export."],
   "transfer.number": ["Номер (необов’язково)", "Номер (необязательно)", "Number (optional)"],
   "transfer.note": ["Примітка (необов’язково)", "Примечание (необязательно)", "Note (optional)"],
   "transfer.price": ["Ціна за одиницю", "Цена за единицу", "Unit price"],

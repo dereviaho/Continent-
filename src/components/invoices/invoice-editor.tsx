@@ -170,7 +170,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     }
     const iban = s.cashPurchase ? "" : normalizeSupplierIban(s.supplier_iban);
     if (iban && !isValidUkrainianIban(iban)) { toast(t("err.supplier_iban_invalid"), "error"); return; }
-    if (!s.cashPurchase && s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
+    if ((!s.cashPurchase || mode === "edit") && s.recipient_edrpou && !/^(?:\d{8}|\d{10})$/.test(s.recipient_edrpou)) { toast(t("err.recipient_edrpou_invalid"), "error"); return; }
     setBusy(true);
     setDupOf(null);
     try {
@@ -181,9 +181,9 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           supplier: { id: s.supplier.id, name: s.supplier.name, edrpou: s.cashPurchase ? null : s.supplier.edrpou || null },
           supplier_legal_type: s.cashPurchase ? null : s.supplier_legal_type || null,
           supplier_iban: iban || null,
-          recipient_legal_type: s.cashPurchase ? null : s.recipient_legal_type || null,
-          recipient_name: s.cashPurchase ? null : s.recipient_name.trim() || null,
-          recipient_edrpou: s.cashPurchase ? null : s.recipient_edrpou || null,
+          recipient_legal_type: s.recipient_legal_type || null,
+          recipient_name: s.recipient_name.trim() || null,
+          recipient_edrpou: s.cashPurchase && mode !== "edit" ? null : s.recipient_edrpou || null,
           invoice_number: s.invoice_number.trim() || manualDefaults?.invoiceNumber || "",
           invoice_date: s.invoice_date || manualDefaults?.invoiceDate || "",
           subtotal: s.subtotal || null,
@@ -267,10 +267,12 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           <datalist id="suppliers-list">{suppliers.map((x) => <option key={x.id} value={x.name}>{x.edrpou ?? ""}</option>)}</datalist>
         </Field>
         <div className="sm:col-span-2 lg:col-span-4">
-          <Button type="button" variant={s.cashPurchase ? "default" : "outline"} aria-pressed={Boolean(s.cashPurchase)}
-            onClick={() => setS((prev) => ({ ...prev, cashPurchase: !prev.cashPurchase }))}>
-            {t("inv.cashPurchase")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant={s.cashPurchase ? "default" : "outline"} aria-pressed={Boolean(s.cashPurchase)}
+              onClick={() => setS((prev) => ({ ...prev, cashPurchase: true }))}>{t("inv.cashPurchase")}</Button>
+            <Button type="button" variant={!s.cashPurchase ? "default" : "outline"} aria-pressed={!s.cashPurchase}
+              onClick={() => setS((prev) => ({ ...prev, cashPurchase: false }))}>{t("inv.nonCashPurchase")}</Button>
+          </div>
           {s.cashPurchase ? <p className="mt-1 text-xs text-muted">{t("inv.cashPurchaseHint")}</p> : null}
         </div>
         {!s.cashPurchase ? (<>
@@ -297,20 +299,21 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
           </div>
           <span className="text-xs text-muted">{t(s.rejectedSupplierIban ? "inv.ibanNotRecognized" : s.supplier_iban ? "inv.supplierIbanHint" : "inv.ibanOptionalHint")}</span>
         </Field>
+        </>) : null}
         <Field label={t("inv.recipientName")} className="sm:col-span-2">
           <Input maxLength={300} value={s.recipient_name} doubt={doubt(s.conf.recipient_name, s.recipient_name)}
             onChange={(e) => setS({ ...s, recipient_name: e.target.value })} />
+          {s.cashPurchase ? <span className="text-xs text-muted">{t("inv.cashRecipientHint")}</span> : null}
         </Field>
         <Field label={t("inv.recipientLegalType")}>
           <Select value={s.recipient_legal_type} onChange={(e) => setS({ ...s, recipient_legal_type: e.target.value as EditorInitial["recipient_legal_type"] })}>
             <option value="">—</option><option value="fop">{t("inv.legalFop")}</option><option value="tov">{t("inv.legalTov")}</option>
           </Select>
         </Field>
-        <Field label={t("inv.recipientTaxCode")}>
+        {!s.cashPurchase || mode === "edit" ? <Field label={t("inv.recipientTaxCode")}>
           <Input inputMode="numeric" value={s.recipient_edrpou} doubt={doubt(s.conf.recipient_edrpou, s.recipient_edrpou)}
             onChange={(e) => setS({ ...s, recipient_edrpou: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
-        </Field>
-        </>) : null}
+        </Field> : null}
         <Field label={t("inv.number")}>
           <Input value={s.invoice_number} doubt={doubt(s.conf.invoice_number, s.invoice_number)} onChange={(e) => setS({ ...s, invoice_number: e.target.value })} required={!manualDefaults} placeholder={manualDefaults ? t("inv.manualNumberHint") : undefined} />
         </Field>

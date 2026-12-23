@@ -117,9 +117,9 @@ it("renders editable Profit codes for confirmed lines without auto-changing reco
 });
 
 it("shows optional IBAN for photo drafts with a clear action when populated", () => {
-  const render = (supplier_iban: string, rejectedSupplierIban = false, cashPurchase = false) =>
+  const render = (supplier_iban: string, rejectedSupplierIban = false, cashPurchase = false, mode: "confirm" | "edit" = "confirm") =>
     renderToStaticMarkup(createElement(InvoiceEditor, {
-      invoiceId: "cash-test", version: 1, mode: "confirm", categories: [], suppliers: [],
+      invoiceId: "cash-test", version: 1, mode, categories: [], suppliers: [],
       canMarkFix: false, tolerance: 0.05, requirePhotoReview: true,
       initial: {
         supplier: { id: null, name: "Test", edrpou: "" }, supplier_legal_type: "", supplier_iban, rejectedSupplierIban, cashPurchase,
@@ -136,6 +136,12 @@ it("shows optional IBAN for photo drafts with a clear action when populated", ()
   expect(cash).toMatch(/<button[^>]*aria-pressed="true"[^>]*>inv.cashPurchase<\/button>/);
   expect(cash).not.toContain('aria-label="inv.supplierIbanOptional"');
   expect(cash).not.toContain("inv.recipientTaxCode");
+  expect(cash).toContain("inv.cashRecipientHint");
+  expect(cash).toMatch(/<button[^>]*aria-pressed="false"[^>]*>inv.nonCashPurchase<\/button>/);
+  const editCash = render("", false, true, "edit");
+  expect(editCash).toContain("inv.recipientTaxCode");
+  expect(editCash).toContain("inv.saveChanges");
+  expect(render("", false, false, "edit")).toMatch(/<button[^>]*aria-pressed="true"[^>]*>inv.nonCashPurchase<\/button>/);
   expect(cash).toContain("inv.photoReviewChecked");
   expect(empty).toContain("inv.photoReviewChecked");
   expect(render("", true)).toContain("inv.ibanNotRecognized");

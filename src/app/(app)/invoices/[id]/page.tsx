@@ -209,8 +209,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       </div>
 
       {profitSyncConfigured && status==="confirmed" ? <ProfitSyncStatus invoiceId={id} version={inv.version} job={profitSyncJob} canApprove={canApproveProfit} locale={locale} /> : null}
-      {status === "confirmed" && inv.cash_purchase ? (
-        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm font-medium">{t("inv.cashPurchase")}</p>
+      {status === "confirmed" ? (
+        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm font-medium">{t(inv.cash_purchase ? "inv.cashPurchase" : "inv.nonCashPurchase")}</p>
       ) : null}
       {status === "confirmed" && (inv.recipient_name || inv.recipient_legal_type || inv.supplier_legal_type || (orgWide && inv.supplier_iban)) ? (
         <Card className="mb-4">
