@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { hrPathAllowed, isHrOnly } from "@/lib/hr-scope";
 
-const PUBLIC_PATHS = ["/login", "/hr-activate", "/api/hr-activate", "/setup", "/offline", "/api/auth/login", "/api/locale", "/api/telegram/webhook", "/api/setup", "/api/health"];
+const PUBLIC_PATHS = ["/login", "/hr-activate", "/api/hr-activate", "/setup", "/offline", "/api/auth/login", "/api/locale", "/api/telegram/webhook", "/api/setup", "/api/health", "/api/profit-sync/cron"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
