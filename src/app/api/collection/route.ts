@@ -2,13 +2,14 @@ import {getCollectionAccess} from "@/lib/collection-access";
 import { apiRoute, ApiError, dbError, parseJson } from "@/lib/api";
 import { collectionSchema } from "@/lib/cash-collection";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const POST = apiRoute({ capability: "manageCollection", rateLimit: { limit: 120, windowSec: 300, key: "collection" } }, async (req, { session }) => {
   if(!(await getCollectionAccess()).edit)throw new ApiError(403,"forbidden");
   const body = await parseJson(req, collectionSchema);
   if (session.role === "restaurant_admin" && !session.restaurantIds.includes(body.restaurantId)) throw new ApiError(403, "forbidden");
   const db = await createClient();
-  const { data: restaurant, error: readError } = await db.from("restaurants").select("id").eq("organization_id", session.organizationId)
+  const { data: restaurant, error: readError } = await (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id").eq("organization_id", session.organizationId)
     .eq("id", body.restaurantId).eq("is_archived", false).maybeSingle();
   if (readError) dbError(readError);
   if (!restaurant) throw new ApiError(404, "not_found");

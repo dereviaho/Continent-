@@ -20,7 +20,7 @@ describe("ролі та права", () => {
     expect(can("restaurant_admin", "confirmInvoices")).toBe(true);
     expect(can("restaurant_admin", "viewFinance")).toBe(false);
     expect(can("restaurant_admin", "manageCollection")).toBe(true);
-    expect(can("hr_editor", "manageCollection")).toBe(false);
+    expect(can("hr_editor", "manageCollection")).toBe(true);
     expect(can("restaurant_admin", "managePayments")).toBe(false);
     expect(can("restaurant_admin", "viewAllRestaurants")).toBe(false);
     expect(can("restaurant_admin", "editConfirmedInvoices")).toBe(false);

@@ -47,5 +47,5 @@ it("gates collection independently of invoice and HR access",()=>{
  expect(collectionPermissions("accountant",{can_edit:true})).toEqual({view:true,edit:true});
  expect(collectionPermissions("hr_editor",null)).toEqual({view:false,edit:false});
  expect(collectionPermissions("hr_editor",{can_edit:false})).toEqual({view:true,edit:false});
- expect(collectionPermissions("hr_editor",{can_edit:true})).toEqual({view:true,edit:false});
+ expect(collectionPermissions("hr_editor",{can_edit:true})).toEqual({view:true,edit:true});
 });
