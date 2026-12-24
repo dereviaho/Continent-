@@ -18,6 +18,7 @@ export const COLLECTION_ROWS = [
   { key: "projector_rent", label: "Оренда проектора" },
   { key: "sauna", label: "Сауна" },
   { key: "broken_dishes", label: "Бій посуду" },
+  { key: "cork_fee", label: "Корк-фі" },
   { key: "cash_tov", label: "Готівка ТОВ" },
   { key: "card_tov", label: "к/к ТОВ" },
   { key: "mono_tov", label: "МОНО ТОВ" },
