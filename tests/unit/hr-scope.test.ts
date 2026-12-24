@@ -5,7 +5,7 @@ describe("Documentation-only identity", () => {
   it("has no assignable legacy role, unrelated capabilities or navigation", () => {
     expect(ROLES).not.toContain("hr_editor");
     expect(navForRole("hr_editor").map((item) => item.href)).toEqual(["/documentation"]);
-    for (const key of Object.keys(CAPABILITIES) as Capability[]) expect(can("hr_editor", key)).toBe(key === "viewHrPreview");
+    for (const key of Object.keys(CAPABILITIES) as Capability[]) expect(can("hr_editor", key)).toBe(key === "viewHrPreview" || key === "manageCollection");
     expect(can("restaurant_admin", "viewHrPreview")).toBe(true);
     expect(navForRole("restaurant_admin").some((item) => item.href === "/documentation")).toBe(true);
     expect(can("accountant", "viewHrPreview")).toBe(false);
@@ -15,7 +15,7 @@ describe("Documentation-only identity", () => {
     expect(isHrOnly({ role: "hr_editor" })).toBe(false);
     expect(hrPathAllowed("/documentation")).toBe(true);
     expect(hrPathAllowed("/collection")).toBe(true);
-    expect(hrPathAllowed("/api/collection")).toBe(false);
+    expect(hrPathAllowed("/api/collection")).toBe(true);
     expect(hrPathAllowed("/api/collection/export")).toBe(false);
     expect(hrPathAllowed("/api/documentation")).toBe(true);
     for (const path of ["/", "/invoices", "/api/invoices", "/api/export/invoice-workbook", "/documentation/other", "/api/documentation-else", "/settings"]) {

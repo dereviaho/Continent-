@@ -69,7 +69,7 @@ export const COLLECTION_KEY_SET = new Set<string>(COLLECTION_KEYS);
 export type CollectionAmounts = Record<string, string>;
 export function collectionPermissions(role: string, grant: {can_edit:boolean}|null) {
   const full=role==="owner"||role==="restaurant_admin";
-  return {view:full||Boolean(grant&&(role==="accountant"||role==="hr_editor")),edit:full||Boolean(grant?.can_edit&&role==="accountant")};
+  return {view:full||Boolean(grant&&(role==="accountant"||role==="hr_editor")),edit:full||Boolean(grant?.can_edit&&(role==="accountant"||role==="hr_editor"))};
 }
 const LIMITED_RESTAURANTS = new Set(["happygrill","happygrillbar","kinkao","хеппігрільбар","хеппигрильбар","кінкао","кинкао"]);
 const NO_HOOKAH = new Set(["kinkao","кінкао","кинкао","kolybahause","kolybahouse","колиба","колибахаус","ranchoelgaucho","ранчоельгаучо","ранчоэльгаучо"]);

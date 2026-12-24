@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getCollectionAccess } from "@/lib/collection-access";
+import { can } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -37,7 +38,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
-      {access.edit&&session.role!=="restaurant_admin"&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>Excel</Link>:null}
+      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>Excel</Link>:null}
     </form>
     <p className="text-sm text-muted">{t("collection.manualNote")}</p>
     {restaurants.length===0?<p>{t("common.noData")}</p>:chosen?
