@@ -1,8 +1,9 @@
 import { z } from "zod";
+import Decimal from "decimal.js";
 import { validInvoiceExportDay } from "./invoice-export-date";
 
 // Order and wording follow the visible rows of the submitted reference sheet.
-// The amounts are independent: no guessed formula combines turnover/payment channels.
+// Only the owner-approved deductions are used in the calculated totals.
 export const COLLECTION_ROWS = [
   { key: "turnover", label: "виторг (к)" },
   { key: "service", label: "обсл" },
@@ -87,6 +88,40 @@ export function collectionRowsFor(restaurantNames: string[]) {
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
+export const COLLECTION_DEDUCTIONS = ["service", "minibar", "things", "projector_rent", "music", "blogger", "taxi", "nanny", "dj", "broken_dishes"] as const;
+export function isCalculatedCollectionRow(key: string) {
+  return key === "total" || key === "expenses";
+}
+
+/** Preserve all independent amounts, and derive totals only from applicable rows.
+ * Blank deductions contribute zero; a blank turnover does not become a zero turnover.
+ * Invalid live input suppresses the calculation rather than displaying misleading money.
+ */
+export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaurantName: string): CollectionAmounts {
+  const result = {...amounts};
+  delete result.total;
+  delete result.expenses;
+  let expenses = new Decimal(0);
+  let entered = false;
+  for (const key of COLLECTION_DEDUCTIONS) {
+    if (!collectionRowAppliesTo(key, restaurantName)) continue;
+    const value = amounts[key];
+    if (value === undefined || !value.trim()) continue;
+    const parsed = amountSchema.safeParse(value);
+    if (!parsed.success) return result;
+    expenses = expenses.plus(parsed.data);
+    entered = true;
+  }
+  const turnover = amounts.turnover;
+  const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
+  if (entered || hasTurnover) result.expenses = expenses.toFixed(2);
+  if (hasTurnover) {
+    const parsed = amountSchema.safeParse(turnover);
+    if (parsed.success) result.total = new Decimal(parsed.data).minus(expenses).toFixed(2);
+  }
+  return result;
+}
+
 export const banquetPrepaymentSchema = z.object({
   amount: amountSchema.refine(v => Number(v) > 0),
   banquetDate: z.string().refine(v => v === "" || validInvoiceExportDay(v)),

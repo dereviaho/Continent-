@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionRowAppliesTo, collectionCell, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
 import { CollectionForm } from "@/components/collection/collection-form";
@@ -29,6 +29,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
   if(reports.error)return <p role="alert">{t("collection.loadError")}</p>;
   const byRestaurant=new Map((reports.data as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
+  const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsWithTotals(report.amounts,r.name)] as const]:[];}));
   const banquetCount=Math.max(1,...restaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
   const href=(restaurant?:string)=>"/collection?"+new URLSearchParams({day,...(restaurant?{restaurant}:{})});
   return <div className="space-y-4">
@@ -60,7 +61,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
               <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquetDate")} / {t("collection.banquetNote")}</th>{restaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="whitespace-pre-wrap break-words border-b border-r border-line p-2">{entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):"—"}</td>})}</tr>
             </Fragment>)}<tr className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
               <th scope="row" aria-label={collectionCell(row)} className={cn("sticky left-0 border-b border-r border-line p-2 text-left",bg)}>{row.label}</th>
-              {restaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?byRestaurant.get(r.id)?.amounts[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
+              {restaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
             </tr></Fragment>;
           })}</tbody></table>
         </div>

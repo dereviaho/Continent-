@@ -1,6 +1,6 @@
 import {getCollectionAccess} from "@/lib/collection-access";
 import { apiRoute, ApiError, dbError, parseJson } from "@/lib/api";
-import { collectionSchema } from "@/lib/cash-collection";
+import { collectionSchema, collectionAmountsWithTotals, amountSchema } from "@/lib/cash-collection";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -9,11 +9,13 @@ export const POST = apiRoute({ capability: "manageCollection", rateLimit: { limi
   const body = await parseJson(req, collectionSchema);
   if (session.role === "restaurant_admin" && !session.restaurantIds.includes(body.restaurantId)) throw new ApiError(403, "forbidden");
   const db = await createClient();
-  const { data: restaurant, error: readError } = await (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id").eq("organization_id", session.organizationId)
+  const { data: restaurant, error: readError } = await (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id,name").eq("organization_id", session.organizationId)
     .eq("id", body.restaurantId).eq("is_archived", false).maybeSingle();
   if (readError) dbError(readError);
   if (!restaurant) throw new ApiError(404, "not_found");
-  const values = { amounts: body.amounts, note: body.note, ...(body.banquetPrepayments === undefined ? {} : { banquet_prepayments: body.banquetPrepayments }) };
+  const calculated = collectionAmountsWithTotals(body.amounts, restaurant.name);
+  if (!Object.values(calculated).every(v=>amountSchema.safeParse(v).success)) throw new ApiError(422,"validation_error");
+  const values = { amounts: calculated, note: body.note, ...(body.banquetPrepayments === undefined ? {} : { banquet_prepayments: body.banquetPrepayments }) };
   const result = body.version === null
     ? await db.from("cash_collection_reports").insert({ organization_id: session.organizationId, restaurant_id: body.restaurantId, report_date: body.reportDate, ...values }).select("version,updated_at").single()
     : await db.from("cash_collection_reports").update(values).eq("organization_id", session.organizationId).eq("restaurant_id", body.restaurantId)
