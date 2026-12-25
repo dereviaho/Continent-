@@ -7,7 +7,7 @@ import { validInvoiceExportDay } from "./invoice-export-date";
 export const COLLECTION_ROWS = [
   { key: "turnover", label: "виторг (к)" },
   { key: "service", label: "обсл" },
-  { key: "turnover_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок виторгу та обслуговування" },
+  { key: "turnover_subtotal", label: "Всього", kind: "subtotal", accessibleLabel: "Всього після обслуговування" },
   { key: "minibar", label: "Міні бар" },
   { key: "staff_menu", label: "Штат меню" },
   { key: "things", label: "Речі" },
@@ -90,7 +90,7 @@ const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").repla
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
 export const COLLECTION_DEDUCTIONS = ["service", "minibar", "things", "projector_rent", "music", "blogger", "taxi", "nanny", "dj", "broken_dishes"] as const;
 export function isCalculatedCollectionRow(key: string) {
-  return key === "total" || key === "expenses";
+  return key === "turnover_subtotal" || key === "total";
 }
 
 /** Preserve all independent amounts, and derive totals only from applicable rows.
@@ -99,26 +99,25 @@ export function isCalculatedCollectionRow(key: string) {
  */
 export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaurantName: string): CollectionAmounts {
   const result = {...amounts};
+  delete result.turnover_subtotal;
   delete result.total;
-  delete result.expenses;
-  let expenses = new Decimal(0);
-  let entered = false;
+  const turnover = amounts.turnover;
+  const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
+  const parsedTurnover = hasTurnover ? amountSchema.safeParse(turnover) : null;
+  const parsedService = amountSchema.safeParse(amounts.service?.trim() ? amounts.service : "0");
+  if (parsedTurnover?.success && parsedService.success) {
+    result.turnover_subtotal = new Decimal(parsedTurnover.data).minus(parsedService.data).toFixed(2);
+  }
+  let deductions = new Decimal(0);
   for (const key of COLLECTION_DEDUCTIONS) {
     if (!collectionRowAppliesTo(key, restaurantName)) continue;
     const value = amounts[key];
     if (value === undefined || !value.trim()) continue;
     const parsed = amountSchema.safeParse(value);
     if (!parsed.success) return result;
-    expenses = expenses.plus(parsed.data);
-    entered = true;
+    deductions = deductions.plus(parsed.data);
   }
-  const turnover = amounts.turnover;
-  const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
-  if (entered || hasTurnover) result.expenses = expenses.toFixed(2);
-  if (hasTurnover) {
-    const parsed = amountSchema.safeParse(turnover);
-    if (parsed.success) result.total = new Decimal(parsed.data).minus(expenses).toFixed(2);
-  }
+  if (parsedTurnover?.success) result.total = new Decimal(parsedTurnover.data).minus(deductions).toFixed(2);
   return result;
 }
 
