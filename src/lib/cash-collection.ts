@@ -23,12 +23,10 @@ export const COLLECTION_ROWS = [
   { key: "cash_tov", label: "Готівка ТОВ" },
   { key: "card_tov", label: "к/к ТОВ" },
   { key: "mono_tov", label: "МОНО ТОВ" },
-  { key: "mono_tov_hall2", label: "МОНО ТОВ 2-й зал" },
   { key: "bank_tov", label: "Безнал ТОВ" },
   { key: "cash_fop", label: "Готівка ФОП" },
   { key: "card_fop", label: "к/к ФОП" },
   { key: "mono_fop", label: "МОНО ФОП" },
-  { key: "mono_fop_hall2", label: "МОНО ФОП 2-й зал" },
   { key: "bank_fop", label: "Безнал ФОП" },
   { key: "bolt", label: "Болт доставка" },
   { key: "glovo", label: "Глово доставка" },
@@ -38,6 +36,12 @@ export const COLLECTION_ROWS = [
   { key: "taxi", label: "Таксі" },
   { key: "nanny", label: "Няня" },
   { key: "dj", label: "Діджей" },
+  { key: "gardener", label: "Садівник" },
+  { key: "freelance_worker", label: "Фріланс працівник" },
+  { key: "freelance_waiter", label: "Фріланс офіціант" },
+  { key: "cash_issued_yb", label: "Видача грошей ЮБ" },
+  { key: "purchase", label: "Закупка" },
+  { key: "household_purchase", label: "Госптовари" },
   { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
   { key: "total", label: "Всього", kind: "total" },
   { key: "expenses", label: "Витрати", kind: "total" },
@@ -46,6 +50,8 @@ export const COLLECTION_ROWS = [
 
 // Keep old keys valid so historical reports cannot be lost by the new form.
 const LEGACY_ROWS = [
+  { key: "mono_tov_hall2", label: "МОНО ТОВ 2-й зал" },
+  { key: "mono_fop_hall2", label: "МОНО ФОП 2-й зал" },
   { key: "group_ab", label: "а+в", kind: "heading" },
   { key: "ab_50", label: "50" },
   { key: "ab_balance", label: "залишок" },
@@ -88,7 +94,7 @@ export function collectionRowsFor(restaurantNames: string[]) {
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
-export const COLLECTION_DEDUCTIONS = ["service", "minibar", "things", "projector_rent", "music", "blogger", "taxi", "nanny", "dj", "broken_dishes"] as const;
+export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "cash_issued_yb", "purchase", "household_purchase"] as const;
 export function isCalculatedCollectionRow(key: string) {
   return key === "turnover_subtotal" || key === "total";
 }
@@ -117,7 +123,7 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
     if (!parsed.success) return result;
     deductions = deductions.plus(parsed.data);
   }
-  if (parsedTurnover?.success) result.total = new Decimal(parsedTurnover.data).minus(deductions).toFixed(2);
+  if (result.turnover_subtotal !== undefined) result.total = new Decimal(result.turnover_subtotal).minus(deductions).toFixed(2);
   return result;
 }
 

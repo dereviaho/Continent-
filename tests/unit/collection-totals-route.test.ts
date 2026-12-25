@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({from:mocks.from,rpc
 const names=["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"];
 const restaurants=names.map((name,i)=>({id:"00000000-0000-4000-8000-00000000000"+(i+1),name}));
 const day="2026-12-24";
-const amounts={turnover:"10000",service:"1000",minibar:"500",nanny:"100",taxi:"100",turnover_subtotal:"999",total:"999",expenses:"999",collected:"8040",cash_fop:"5000"};
+const amounts={turnover:"10000",service:"1000",minibar:"500",nanny:"100",taxi:"100",turnover_subtotal:"999",total:"999",expenses:"999",collected:"8040",cash_fop:"5000",mono_tov_hall2:"999",mono_fop_hall2:"999",gardener:"50",freelance_worker:"30",freelance_waiter:"20",cash_issued_yb:"40",purchase:"60",household_purchase:"20"};
 const ctx={params:Promise.resolve({})};
 const url="https://example.test/api/collection";
 
@@ -40,7 +40,7 @@ it("recomputes totals server-side on creation and historical edit, ignoring subm
   for(const version of [null,1]){
     const response=await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version,amounts,note:""})}),ctx);
     expect(response.status).toBe(200);
-    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"8900.00",expenses:"999"}}));
+    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"3680.00",expenses:"999"}}));
   }
   mocks.access.mockResolvedValue({view:true,edit:false});
   expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version:1,amounts,note:""})}),ctx)).status).toBe(403);
@@ -57,7 +57,11 @@ it("exports calculated numeric totals for each restaurant and preserves actual c
   sheet.eachRow(row=>{const label=row.getCell(1).value;if(typeof label==="string")values[label]=restaurants.map((_,i)=>row.getCell(i+2).value);});
   expect(sheet.getCell("A5").value).toBe("Всього");
   expect(restaurants.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000,9000]);
-  expect(values["Всього"]).toEqual([8900,8900,8300,8300,8300]);
+  expect(values["Всього"]).toEqual([3680,3680,3580,3580,3580]);
+  expect(values["МОНО ТОВ 2-й зал"]).toBeUndefined();
+  expect(values["МОНО ФОП 2-й зал"]).toBeUndefined();
+  expect(values["Садівник"]).toEqual([50,50,50,50,50]);
+  expect(values["Госптовари"]).toEqual([20,20,20,20,20]);
   expect(values["Витрати"]).toEqual([999,999,999,999,999]);
   expect(values["Здано"]).toEqual([8040,8040,8040,8040,8040]);
 });
