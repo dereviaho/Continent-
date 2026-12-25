@@ -55,6 +55,7 @@ describe("automatic collection totals",()=>{
  it("subtracts exactly the requested deductions once and leaves actual cash collected unchanged",()=>{
    const result=collectionAmountsWithTotals(amounts,"Kolyba Hause");
    expect(result.expenses).toBe("1020.10");
+   expect(result.turnover_subtotal).toBe("9500.45");
    expect(result.total).toBe("8980.45");
    expect(result.collected).toBe("8000");
    expect(result.cork_fee).toBe("15");
@@ -77,4 +78,22 @@ describe("automatic collection totals",()=>{
    expect(collectionAmountsWithTotals({turnover:"10",taxi:"bad",total:"20"},"Kin Kao").total).toBeUndefined();
    expect(collectionAmountsWithTotals({turnover:"100",expenses:"50"},"Kin Kao").total).toBe("100.00");
  });
+});
+
+it("calculates the upper subtotal from turnover minus only service for all five restaurants",()=>{
+ const names=["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"];
+ for(const name of names){
+   const rows=collectionRowsFor([name]);
+   expect(rows.slice(0,3).map(r=>r.key)).toEqual(["turnover","service","turnover_subtotal"]);
+   expect(rows[2].label).toBe("Всього");
+   const result=collectionAmountsWithTotals({turnover:"10000",service:"1000",taxi:"100",turnover_subtotal:"123"},name);
+   expect(result.turnover_subtotal).toBe("9000.00");
+   expect(result.total).toBe("8900.00");
+   expect(result.expenses).toBe("1100.00");
+ }
+ expect(isCalculatedCollectionRow("turnover_subtotal")).toBe(true);
+ expect(collectionAmountsWithTotals({turnover:"10,99",service:"0,01",taxi:"bad"},"Kin Kao").turnover_subtotal).toBe("10.98");
+ expect(collectionAmountsWithTotals({turnover:"10",service:"bad"},"Kin Kao").turnover_subtotal).toBeUndefined();
+ expect(collectionAmountsWithTotals({service:"10"},"Kin Kao").turnover_subtotal).toBeUndefined();
+ expect(collectionAmountsWithTotals({turnover:"10"},"Kin Kao").turnover_subtotal).toBe("10.00");
 });
