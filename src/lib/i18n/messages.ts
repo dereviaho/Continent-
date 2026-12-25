@@ -97,7 +97,7 @@ export const messages = {
   "collection.unsaved": ["Є незбережені зміни", "Есть несохранённые изменения", "Unsaved changes"],
   "collection.invalid": ["Введіть коректні суми (до двох знаків після коми).", "Введите корректные суммы (до двух знаков после запятой).", "Enter valid amounts with up to two decimal places."],
   "collection.loadError": ["Не вдалося завантажити інкасацію. Спробуйте знову.", "Не удалось загрузить инкассацию. Попробуйте снова.", "Couldn't load cash collection. Please try again."],
-  "collection.manualNote": ["Суми та підсумки вводяться вручну за оригінальною відомістю. Порожнє поле не означає нуль.", "Суммы и итоги вводятся вручную по оригинальной ведомости. Пустое поле не означает ноль.", "Amounts and totals are entered manually from the original report. A blank field is not zero."],
+  "collection.manualNote": ["«Витрати» та «Всього» розраховуються автоматично: виторг мінус визначені витрати. Решта сум вводяться вручну.", "«Витрати» и «Всього» рассчитываются автоматически: выручка минус установленные расходы. Остальные суммы вводятся вручную.", "Expenses and total are calculated automatically: turnover minus the specified deductions. Other amounts are entered manually."],
   "nav.notifications": ["Сповіщення", "Уведомления", "Notifications"],
   "nav.employees": ["Співробітники", "Сотрудники", "Employees"],
   "nav.documentation": ["Документація", "Документация", "Documentation"],
