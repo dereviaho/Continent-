@@ -40,7 +40,7 @@ it("recomputes totals server-side on creation and historical edit, ignoring subm
   for(const version of [null,1]){
     const response=await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version,amounts,note:""})}),ctx);
     expect(response.status).toBe(200);
-    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"8900.00",expenses:"1100.00"}}));
+    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"8900.00",expenses:"999"}}));
   }
   mocks.access.mockResolvedValue({view:true,edit:false});
   expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version:1,amounts,note:""})}),ctx)).status).toBe(403);
@@ -58,6 +58,6 @@ it("exports calculated numeric totals for each restaurant and preserves actual c
   expect(sheet.getCell("A5").value).toBe("Всього");
   expect(restaurants.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000,9000]);
   expect(values["Всього"]).toEqual([8900,8900,8300,8300,8300]);
-  expect(values["Витрати"]).toEqual([1100,1100,1700,1700,1700]);
+  expect(values["Витрати"]).toEqual([999,999,999,999,999]);
   expect(values["Здано"]).toEqual([8040,8040,8040,8040,8040]);
 });

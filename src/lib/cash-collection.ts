@@ -90,7 +90,7 @@ const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").repla
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
 export const COLLECTION_DEDUCTIONS = ["service", "minibar", "things", "projector_rent", "music", "blogger", "taxi", "nanny", "dj", "broken_dishes"] as const;
 export function isCalculatedCollectionRow(key: string) {
-  return key === "turnover_subtotal" || key === "total" || key === "expenses";
+  return key === "turnover_subtotal" || key === "total";
 }
 
 /** Preserve all independent amounts, and derive totals only from applicable rows.
@@ -101,7 +101,6 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
   const result = {...amounts};
   delete result.turnover_subtotal;
   delete result.total;
-  delete result.expenses;
   const turnover = amounts.turnover;
   const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
   const parsedTurnover = hasTurnover ? amountSchema.safeParse(turnover) : null;
@@ -109,19 +108,16 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
   if (parsedTurnover?.success && parsedService.success) {
     result.turnover_subtotal = new Decimal(parsedTurnover.data).minus(parsedService.data).toFixed(2);
   }
-  let expenses = new Decimal(0);
-  let entered = false;
+  let deductions = new Decimal(0);
   for (const key of COLLECTION_DEDUCTIONS) {
     if (!collectionRowAppliesTo(key, restaurantName)) continue;
     const value = amounts[key];
     if (value === undefined || !value.trim()) continue;
     const parsed = amountSchema.safeParse(value);
     if (!parsed.success) return result;
-    expenses = expenses.plus(parsed.data);
-    entered = true;
+    deductions = deductions.plus(parsed.data);
   }
-  if (entered || hasTurnover) result.expenses = expenses.toFixed(2);
-  if (parsedTurnover?.success) result.total = new Decimal(parsedTurnover.data).minus(expenses).toFixed(2);
+  if (parsedTurnover?.success) result.total = new Decimal(parsedTurnover.data).minus(deductions).toFixed(2);
   return result;
 }
 
