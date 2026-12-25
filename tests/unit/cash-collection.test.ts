@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {collectionSchema,COLLECTION_ROWS,COLLECTION_KEYS,collectionRowsFor,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,isCalculatedCollectionRow} from "@/lib/cash-collection";
+import {collectionSchema,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,isCalculatedCollectionRow} from "@/lib/cash-collection";
 const body={restaurantId:"00000000-0000-4000-8000-000000000001",reportDate:"2026-12-23",version:null,note:"",amounts:{turnover:"12 345,67",collected:"0",expenses:"-10.25"}};
 describe("cash collection",()=>{
  it("preserves reference order and independent amounts",()=>{expect(COLLECTION_ROWS[0].label).toBe("виторг (к)");expect(new Set(COLLECTION_KEYS).size).toBe(COLLECTION_KEYS.length);expect(collectionSchema.parse(body).amounts).toEqual({turnover:"12345.67",collected:"0",expenses:"-10.25"});});
@@ -11,7 +11,7 @@ describe("simplified restaurant collection",()=>{
  const happy="Happy Grill", kin="Kin Kao", kolyba="Kolyba Hause", rancho="Rancho El Gaucho";
  it("ends at collected, while preserving historical values on save",()=>{
    expect(COLLECTION_ROWS.at(-1)?.key).toBe("collected");
-   expect(COLLECTION_ROWS).toHaveLength(37);
+   expect(COLLECTION_ROWS).toHaveLength(41);
    expect(collectionSchema.parse({...body,amounts:{ab_50:"99",final_total:"42",minibar:"10"}}).amounts).toEqual({ab_50:"99",final_total:"42",minibar:"10"});
  });
  it("hides only the requested rows for each restaurant, including in combined export",()=>{
@@ -51,31 +51,45 @@ it("gates collection independently of invoice and HR access",()=>{
 });
 
 describe("automatic collection totals",()=>{
- const amounts={turnover:"10 000,55",service:"500.10",minibar:"100",things:"10",projector_rent:"20",music:"40",blogger:"50",taxi:"60",nanny:"70",dj:"80",broken_dishes:"90",expenses:"999",total:"123",collected:"8000",cork_fee:"15",hotel:"100",staff_menu:"500",cash_tov:"8000",bolt:"900"};
- it("subtracts exactly the requested deductions once and leaves actual cash collected unchanged",()=>{
+ const deductions=["cash_tov","cash_fop","card_tov","card_fop","mono_tov","mono_fop","bank_tov","bank_fop","bolt","glovo","nanny","gardener","freelance_worker","freelance_waiter","music","taxi","cash_issued_yb","purchase","household_purchase"];
+ const independent=["mono_tov_hall2","mono_fop_hall2","minibar","cork_fee","staff_menu","hotel","house_rent","generator_rent","things","zoo_extra","used_oil","projector_rent","sauna","broken_dishes","hookah","blogger","dj","expenses","collected"];
+ const amounts={turnover:"10 000,55",service:"500.10",...Object.fromEntries(deductions.map(k=>[k,"10"])),...Object.fromEntries(independent.map(k=>[k,"999"])),total:"123"};
+ it("subtracts exactly the approved payment and expense rows after service, once",()=>{
+   expect([...COLLECTION_DEDUCTIONS]).toEqual(deductions);
    const result=collectionAmountsWithTotals(amounts,"Kolyba Hause");
-   expect(result.expenses).toBe("999");
    expect(result.turnover_subtotal).toBe("9500.45");
-   expect(result.total).toBe("8980.45");
-   expect(result.collected).toBe("8000");
-   expect(result.cork_fee).toBe("15");
+   expect(result.total).toBe("9310.45");
+   for(const key of independent)expect(result[key]).toBe("999");
    expect(isCalculatedCollectionRow("collected")).toBe(false);
  });
- it("ignores previously hidden minibar and nanny amounts in Happy and Kin Kao",()=>{
+ it("excludes hidden nanny amounts in Happy and Kin Kao, preserving the existing restrictions",()=>{
    for (const name of ["Happy Grill","Kin Kao"]) {
      const result=collectionAmountsWithTotals(amounts,name);
-     expect(result.expenses).toBe("999");
-     expect(result.total).toBe("9150.45");
-     expect(result.minibar).toBe("100");
+     expect(result.total).toBe("9320.45");
+     expect(result.nanny).toBe("10");
+     expect(result.minibar).toBe("999");
    }
-   for (const name of ["Rancho El Gaucho","Їдальня №1"]) expect(collectionAmountsWithTotals(amounts,name).total).toBe("8980.45");
+   for (const name of ["Rancho El Gaucho","Їдальня №1"]) expect(collectionAmountsWithTotals(amounts,name).total).toBe("9310.45");
  });
- it("handles blank, invalid and decimal amounts without inventing a turnover",()=>{
+ it("accepts newly added amounts in every restaurant without pre-filling anything",()=>{
+   const keys=["gardener","freelance_worker","freelance_waiter","cash_issued_yb","purchase","household_purchase"];
+   for(const name of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"]) {
+     expect(keys.every(k=>collectionRowsFor([name]).some(r=>r.key===k))).toBe(true);
+     expect(collectionRowsFor([name]).map(r=>r.key)).not.toContain("mono_tov_hall2");
+     expect(collectionRowsFor([name]).map(r=>r.key)).not.toContain("mono_fop_hall2");
+     expect(collectionAmountsWithTotals({},name)).toEqual({});
+   }
+   const newAmounts=Object.fromEntries(keys.map(k=>[k,"10"]));
+   expect(collectionSchema.parse({...body,amounts:newAmounts}).amounts).toEqual(newAmounts);
+   expect(collectionSchema.parse({...body,amounts:{mono_tov_hall2:"10",mono_fop_hall2:"20"}}).amounts).toEqual({mono_tov_hall2:"10",mono_fop_hall2:"20"});
+ });
+ it("handles blanks, invalid and decimal amounts without inventing a turnover",()=>{
    expect(collectionAmountsWithTotals({},"Kin Kao")).toEqual({});
    expect(collectionAmountsWithTotals({taxi:"1,20"},"Kin Kao")).toEqual({taxi:"1,20"});
    expect(collectionAmountsWithTotals({turnover:"0",service:"0.01"},"Kin Kao").total).toBe("-0.01");
-   expect(collectionAmountsWithTotals({turnover:"0.30",taxi:"0.10",dj:"0.20"},"Kin Kao").total).toBe("0.00");
+   expect(collectionAmountsWithTotals({turnover:"0.30",taxi:"0.10",music:"0.20"},"Kin Kao").total).toBe("0.00");
    expect(collectionAmountsWithTotals({turnover:"10",taxi:"bad",total:"20"},"Kin Kao").total).toBeUndefined();
+   expect(collectionAmountsWithTotals({turnover:"10",service:"bad",total:"20"},"Kin Kao").total).toBeUndefined();
    expect(collectionAmountsWithTotals({turnover:"100",expenses:"50"},"Kin Kao").total).toBe("100.00");
  });
 });
