@@ -56,6 +56,7 @@ it("exports calculated numeric totals for each restaurant and preserves actual c
   const values:Record<string,unknown[]>={};
   sheet.eachRow(row=>{const label=row.getCell(1).value;if(typeof label==="string")values[label]=restaurants.map((_,i)=>row.getCell(i+2).value);});
   expect(sheet.getCell("A5").value).toBe("Всього");
+  expect(Array.from({length:11},(_,i)=>sheet.getCell(i+6,1).value)).toEqual(["Готівка ТОВ","к/к ТОВ","МОНО ТОВ","Безнал ТОВ","Готівка ФОП","к/к ФОП","МОНО ФОП","Безнал ФОП","Болт доставка","Глово доставка","Міні бар"]);
   expect(restaurants.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000,9000]);
   expect(values["Всього"]).toEqual([3680,3680,3580,3580,3580]);
   expect(values["МОНО ТОВ 2-й зал"]).toBeUndefined();

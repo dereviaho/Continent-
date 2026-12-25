@@ -119,3 +119,13 @@ it("keeps bottom expenses manual and independent of both totals",()=>{
  expect(result.expenses).toBe("4321.23");
  expect(isCalculatedCollectionRow("expenses")).toBe(false);
 });
+
+
+it("places the complete payment and delivery block immediately after the upper subtotal",()=>{
+  const payments=["cash_tov","card_tov","mono_tov","bank_tov","cash_fop","card_fop","mono_fop","bank_fop","bolt","glovo"];
+  for(const name of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"]){
+    const rows=collectionRowsFor([name]).map(r=>r.key);
+    expect(rows.slice(0,13)).toEqual(["turnover","service","turnover_subtotal",...payments]);
+    expect(rows[13]).toBe(["Happy Grill","Kin Kao"].includes(name)?"staff_menu":"minibar");
+  }
+});
