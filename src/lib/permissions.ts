@@ -19,6 +19,7 @@ export const CAPABILITIES = {
   managePayments: ORG_WIDE,
   viewFinance: ORG_WIDE,
   manageCollection: [...ALL, "hr_editor"],
+  manageProcurement: ALL,
   viewAnalytics: ORG_WIDE,
   exportData: ORG_WIDE,
   editConfirmedInvoices: ORG_WIDE,
@@ -37,7 +38,7 @@ export function can(role: Role | null | undefined, capability: Capability): bool
 }
 
 export type NavKey =
-  | "collection" | "dashboard" | "invoices" | "restaurants" | "products" | "suppliers"
+  | "procurement" | "collection" | "dashboard" | "invoices" | "restaurants" | "products" | "suppliers"
   | "analytics" | "finance" | "notifications" | "employees" | "settings" | "documentation";
 
 export const NAV: { key: NavKey; href: string; capability: Capability | null; mobile: boolean }[] = [
@@ -48,6 +49,7 @@ export const NAV: { key: NavKey; href: string; capability: Capability | null; mo
   { key: "suppliers", href: "/suppliers", capability: "manageSuppliers", mobile: false },
   { key: "analytics", href: "/analytics", capability: "viewAnalytics", mobile: true },
   { key: "finance", href: "/finance", capability: "viewFinance", mobile: true },
+  { key: "procurement", href: "/procurement", capability: "manageProcurement", mobile: false },
   { key: "collection", href: "/collection", capability: "manageCollection", mobile: false },
   { key: "notifications", href: "/notifications", capability: "viewNotifications", mobile: true },
   { key: "employees", href: "/employees", capability: "manageEmployees", mobile: false },
