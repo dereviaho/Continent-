@@ -30,7 +30,7 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["sharp", "heic-convert", "exceljs"],
+  serverExternalPackages: ["sharp", "heic-convert", "exceljs", "pdfmake"],
   async headers() {
     return [
       {

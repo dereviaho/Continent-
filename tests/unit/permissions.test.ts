@@ -6,7 +6,7 @@ describe("ролі та права", () => {
     for (const c of ["manageEmployees", "viewAudit", "manageRestaurants", "managePayments", "exportData", "editConfirmedInvoices"] as const) {
       expect(can("owner", c)).toBe(true);
     }
-    expect(navForRole("owner")).toHaveLength(12);
+    expect(navForRole("owner")).toHaveLength(13);
   });
   it("бухгалтер: фінанси й довідники, але не співробітники та журнал", () => {
     expect(can("accountant", "managePayments")).toBe(true);
@@ -24,7 +24,7 @@ describe("ролі та права", () => {
     expect(can("restaurant_admin", "managePayments")).toBe(false);
     expect(can("restaurant_admin", "viewAllRestaurants")).toBe(false);
     expect(can("restaurant_admin", "editConfirmedInvoices")).toBe(false);
-    expect(navForRole("restaurant_admin").map((n) => n.key)).toEqual(["dashboard", "invoices", "collection", "notifications", "documentation", "settings"]);
+    expect(navForRole("restaurant_admin").map((n) => n.key)).toEqual(["dashboard", "invoices", "procurement", "collection", "notifications", "documentation", "settings"]);
   });
   it("без ролі — без прав", () => {
     expect(can(null, "uploadInvoices")).toBe(false);
