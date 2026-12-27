@@ -19,7 +19,7 @@ export const CAPABILITIES = {
   managePayments: ORG_WIDE,
   viewFinance: ORG_WIDE,
   manageCollection: [...ALL, "hr_editor"],
-  manageProcurement: ["owner", "restaurant_admin"],
+  manageProcurement: ALL,
   viewAnalytics: ORG_WIDE,
   exportData: ORG_WIDE,
   editConfirmedInvoices: ORG_WIDE,

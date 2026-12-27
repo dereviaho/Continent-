@@ -1,3 +1,4 @@
+import { getProcurementAccess } from "@/lib/procurement-access";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
@@ -7,6 +8,7 @@ import { z } from "zod";
 
 export const runtime="nodejs";
 export const GET=apiRoute({capability:"manageProcurement"},async(req,{session})=>{
+ if(!(await getProcurementAccess()))throw new ApiError(403,"forbidden");
  const params=new URL(req.url).searchParams;
  const restaurantId=params.get("restaurant")??"",day=params.get("day")??"";
  if(!z.string().uuid().safeParse(restaurantId).success||!validInvoiceExportDay(day))throw new ApiError(422,"validation_error");

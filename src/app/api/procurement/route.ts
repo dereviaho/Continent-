@@ -1,8 +1,10 @@
+import { getProcurementAccess } from "@/lib/procurement-access";
 import { apiRoute, ApiError, dbError, parseJson } from "@/lib/api";
 import { procurementInput, validateEntries, type ProcurementRow } from "@/lib/procurement";
 import { createClient } from "@/lib/supabase/server";
 
 export const POST=apiRoute({capability:"manageProcurement",rateLimit:{limit:120,windowSec:300,key:"procurement"}},async(req,{session})=>{
+ if(!(await getProcurementAccess()))throw new ApiError(403,"forbidden");
  const body=await parseJson(req,procurementInput);
  if(session.role==="restaurant_admin"&&!session.restaurantIds.includes(body.restaurantId))throw new ApiError(403,"forbidden");
  const db=await createClient();

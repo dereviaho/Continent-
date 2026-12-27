@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getProcurementAccess } from "@/lib/procurement-access";
 import { requireCapability } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -9,6 +10,7 @@ import type { ProcurementCatalog, ProcurementOrder } from "@/lib/procurement";
 
 export default async function ProcurementPage({searchParams}:{searchParams:Promise<{restaurant?:string;day?:string}>}){
  const session=await requireCapability("manageProcurement");
+ if(!(await getProcurementAccess()))redirect("/?denied=1");
  const [q,db,{t}]=await Promise.all([searchParams,createClient(),getT()]);
  const day=q.day&&validInvoiceExportDay(q.day)?q.day:kyivDay();
  const directory=await db.from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
