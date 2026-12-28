@@ -1,10 +1,11 @@
 import Decimal from "decimal.js";
+import { litresPerPackage,priceForExactLine } from "./invoice-volume";
 
 export type MoneyValue = string | number | null;
 export interface SyncSourceLine {
   line_no: number; name_raw: string; profit_code: string | null; profit_code_set: boolean; catalogue_name?: string; category_code?: string | null; product_id?: string | null;
   quantity: MoneyValue; unit: string; unit_price: MoneyValue; line_total: MoneyValue;
-  discount_amount: MoneyValue; discount_percent: MoneyValue; vat_rate: MoneyValue;
+  discount_amount: MoneyValue; discount_percent: MoneyValue; vat_rate: MoneyValue; package_size?:MoneyValue; package_unit?:string|null;
 }
 export interface SyncSourceInvoice {
   invoice_number: string | null; invoice_date: string | null; supplier_name_raw: string | null;
@@ -38,15 +39,18 @@ export function samePartyName(source: string, target: string) {
   const matches=(x: string,y: string) => x===y || (x.length===1 && y.startsWith(x)) || (y.length===1&&x.startsWith(y));
   return a.every(x=>b.some(y=>matches(x,y))) && b.every(y=>a.some(x=>matches(x,y)));
 }
-/** Export-only zero-VAT default for manually entered cash invoices approved by
- * the accountant, or a receipt that explicitly states a zero rate. Never
- * infer zero from a photographed receipt with unknown VAT. */
-export function normalizeNoVat<T extends SyncSourceInvoice>(inv:T, items:SyncSourceLine[], manualCash:boolean):T {
+/** User-approved zero-VAT export projection only after the configured accountant
+ * approved this source version. Explicit positive tax or inconsistent totals remain a hold.
+ * The stored invoice is never changed. */
+export function normalizeNoVat<T extends SyncSourceInvoice>(inv:T, items:SyncSourceLine[], approvedMissingVat:boolean):T {
   if (inv.vat_amount != null) return inv;
-  if (!manualCash && (inv.vat_rate == null || !money(inv.vat_rate,"Ставка ПДВ").isZero())) return inv;
+  if (!approvedMissingVat && (inv.vat_rate == null || !money(inv.vat_rate,"Ставка ПДВ").isZero())) return inv;
   if ((inv.vat_rate != null && !money(inv.vat_rate,"Ставка ПДВ").isZero()) ||
       items.some(l=>l.vat_rate!=null&&!money(l.vat_rate,"ПДВ рядка").isZero())) return inv;
-  // The amount/quantity and document-total checks still run on the export projection.
+  if(inv.total_amount==null||!items.length||items.some(l=>l.line_total==null))return inv;
+  const total=money(inv.total_amount,"Сума накладної");
+  if(inv.subtotal!=null&&!money(inv.subtotal,"Підсумок").eq(total))return inv;
+  if(!items.reduce((sum,l)=>sum.plus(money(l.line_total,"Сума")),new Decimal(0)).eq(total))return inv;
   return {...inv,vat_amount:"0"};
 }
 export function validateNoVat(inv: SyncSourceInvoice, items: SyncSourceLine[], local: LocalProduct[]) {
@@ -62,13 +66,32 @@ export function validateNoVat(inv: SyncSourceInvoice, items: SyncSourceLine[], l
     const candidates=local.filter(p=>p.code===item.profit_code);
     if (candidates.length!==1 || !candidates[0].name.trim()) fail("Рядок "+(idx+1)+": код або назва в локальному довіднику Profit не знайдені.");
     const p=candidates[0];
-    if (!item.catalogue_name || normalizeNumber(item.catalogue_name)!==normalizeNumber(p.name)) fail("Рядок "+(idx+1)+": назва локального товару не відповідає довіднику Continent.");
-    if (!canonicalUnit(item.unit) || canonicalUnit(item.unit)!==canonicalUnit(p.unit)) fail("Рядок "+(idx+1)+": одиниця "+item.unit+" не відповідає Profit ("+p.unit.trim()+").");
+    // An exact unique Profit code in both catalogues is the identity, not spelling/case.
+    if (!item.catalogue_name?.trim()) fail("Рядок "+(idx+1)+": код не знайдено у довіднику Continent.");
+    const sourceUnit=canonicalUnit(item.unit),targetUnit=canonicalUnit(p.unit);
+    if (!sourceUnit||!targetUnit) fail("Рядок "+(idx+1)+": невідома одиниця товару.");
     if ((item.discount_amount!=null&&!money(item.discount_amount,"Знижка").isZero())||(item.discount_percent!=null&&!money(item.discount_percent,"Знижка").isZero())) fail("Рядок "+(idx+1)+": звірити знижку.");
     if (item.vat_rate!=null&&!money(item.vat_rate,"ПДВ рядка").isZero()) fail("Рядок "+(idx+1)+": ПДВ не відповідає накладній без ПДВ.");
     const q=money(item.quantity,"Кількість"), price=money(item.unit_price,"Ціна"), total=money(item.line_total,"Сума");
     if (q.lte(0)||price.lt(0)||total.lt(0)||!q.times(price).toDecimalPlaces(2).eq(total)) fail("Рядок "+(idx+1)+": кількість × ціна не дорівнює сумі.");
-    prepared.push({line:idx+1,code:p.code,name:p.name.trim(),qty:q.toString(),unit:p.unit.trim(),price:price.toString(),total:total.toFixed(2),tax:p.tax});
+    let exportQty=q,exportPrice=price;
+    if(sourceUnit!==targetUnit){
+      const count=(u:string|null)=>u==="шт"||u==="пл";
+      const pack=litresPerPackage(item.package_size,item.package_unit);
+      if(pack&&sourceUnit==="л"&&count(targetUnit)){
+        exportQty=q.div(pack);
+        if(!exportQty.isInteger())fail("Рядок "+(idx+1)+": літраж не відповідає цілій кількості упаковок.");
+      }else if(pack&&count(sourceUnit)&&targetUnit==="л"){
+        exportQty=q.times(pack);
+        if(exportQty.decimalPlaces()>3)fail("Рядок "+(idx+1)+": перевірте точність літражу.");
+      }else if(pack&&count(sourceUnit)&&count(targetUnit)&&q.isInteger()){
+        exportQty=q;
+      }else fail("Рядок "+(idx+1)+": одиниця "+item.unit+" не відповідає Profit ("+p.unit.trim()+"); вкажіть точний обʼєм упаковки.");
+      const converted=priceForExactLine(exportQty.toFixed(),total.toFixed(2));
+      if(converted===null)fail("Рядок "+(idx+1)+": неможливо перерахувати ціну без зміни суми.");
+      exportPrice=new Decimal(converted!);
+    }
+    prepared.push({line:idx+1,code:p.code,name:p.name.trim(),qty:exportQty.toString(),unit:p.unit.trim(),price:exportPrice.toString(),total:total.toFixed(2),tax:p.tax});
   }
   const total=money(inv.total_amount,"Сума накладної");
   if (!prepared.reduce((a,l)=>a.plus(l.total),new Decimal(0)).eq(total) || (inv.subtotal!=null&&!money(inv.subtotal,"Підсумок").eq(total))) fail("Сума позицій не дорівнює сумі накладної.");

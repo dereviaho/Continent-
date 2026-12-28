@@ -56,7 +56,7 @@ export async function recognizeInvoice(invoiceId: string, requestGatewayToken?: 
     }
     if (!supplierId && extraction.supplier_name.value) {
       const { data } = await admin.from("suppliers").select("id").eq("organization_id", inv.organization_id)
-        .eq("normalized_name", normalizeText(extraction.supplier_name.value)).limit(1).maybeSingle();
+        .eq("normalized_name", normalizeText(extraction.supplier_name.value)).limit(2).maybeSingle();
       supplierId = data?.id ?? null;
     }
 

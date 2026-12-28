@@ -40,14 +40,14 @@ it("recomputes totals server-side on creation and historical edit, ignoring subm
   for(const version of [null,1]){
     const response=await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version,amounts,note:""})}),ctx);
     expect(response.status).toBe(200);
-    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"3680.00",expenses:"999"}}));
+    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"3720.00",expenses:"999",collected:"2721.00"}}));
   }
   mocks.access.mockResolvedValue({view:true,edit:false});
   expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version:1,amounts,note:""})}),ctx)).status).toBe(403);
   expect(mocks.write).toHaveBeenCalledTimes(2);
 });
 
-it("exports calculated numeric totals for each restaurant and preserves actual collected cash",async()=>{
+it("exports calculated numeric totals for each restaurant and calculates collected cash",async()=>{
   const res=await GET(new NextRequest(url+"/export?day="+day),ctx);
   expect(res.status).toBe(200);
   const wb=new ExcelJS.Workbook();
@@ -58,11 +58,19 @@ it("exports calculated numeric totals for each restaurant and preserves actual c
   expect(sheet.getCell("A5").value).toBe("Всього");
   expect(Array.from({length:11},(_,i)=>sheet.getCell(i+6,1).value)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ФОП","Нал ТОВ","Б/н Болт","Б/н Глово","Міні бар"]);
   expect(restaurants.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000,9000]);
-  expect(values["Всього"]).toEqual([3680,3680,3580,3580,3580]);
+  expect(values["Всього"]).toEqual([3720,3720,3620,3620,3620]);
   expect(values["МОНО ТОВ 2-й зал"]).toBeUndefined();
   expect(values["МОНО ФОП 2-й зал"]).toBeUndefined();
   expect(values["Садівник"]).toEqual([50,50,50,50,50]);
+  expect(values["Видача грошей ЮБ"]).toBeUndefined();
   expect(values["Госптовари"]).toEqual([20,20,20,20,20]);
   expect(values["Витрати"]).toEqual([999,999,999,999,999]);
-  expect(values["Здано"]).toEqual([8040,8040,8040,8040,8040]);
+  expect(values["Здано"]).toEqual([2721,2721,2621,2621,2621]);
+});
+
+it("exports a daily PDF without persisting historical amounts",async()=>{
+ const response=await GET(new NextRequest(url+"/export?day="+day+"&format=pdf"),ctx);
+ expect(response.status).toBe(200);expect(response.headers.get("content-type")).toBe("application/pdf");
+ expect(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString()).toBe("%PDF-");
+ expect(mocks.write).not.toHaveBeenCalled();expect(amounts.collected).toBe("8040");
 });

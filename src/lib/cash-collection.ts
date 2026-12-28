@@ -39,7 +39,6 @@ export const COLLECTION_ROWS = [
   { key: "gardener", label: "Садівник" },
   { key: "freelance_worker", label: "Фріланс працівник" },
   { key: "freelance_waiter", label: "Фріланс офіціант" },
-  { key: "cash_issued_yb", label: "Видача грошей ЮБ" },
   { key: "purchase", label: "Закупка" },
   { key: "household_purchase", label: "Госптовари" },
   { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
@@ -50,6 +49,7 @@ export const COLLECTION_ROWS = [
 
 // Keep old keys valid so historical reports cannot be lost by the new form.
 const LEGACY_ROWS = [
+  { key: "cash_issued_yb", label: "Видача грошей ЮБ" },
   { key: "mono_tov_hall2", label: "МОНО ТОВ 2-й зал" },
   { key: "mono_fop_hall2", label: "МОНО ФОП 2-й зал" },
   { key: "group_ab", label: "а+в", kind: "heading" },
@@ -94,9 +94,9 @@ export function collectionRowsFor(restaurantNames: string[]) {
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
-export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "cash_issued_yb", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
+export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
 export function isCalculatedCollectionRow(key: string) {
-  return key === "turnover_subtotal" || key === "total";
+  return key === "turnover_subtotal" || key === "total" || key === "collected";
 }
 
 /** Preserve all independent amounts, and derive totals only from applicable rows.
@@ -107,6 +107,7 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
   const result = {...amounts};
   delete result.turnover_subtotal;
   delete result.total;
+  delete result.collected;
   const turnover = amounts.turnover;
   const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
   const parsedTurnover = hasTurnover ? amountSchema.safeParse(turnover) : null;
@@ -124,6 +125,8 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
     deductions = deductions.plus(parsed.data);
   }
   if (result.turnover_subtotal !== undefined) result.total = new Decimal(result.turnover_subtotal).minus(deductions).toFixed(2);
+  const expenses = amountSchema.safeParse(amounts.expenses?.trim() ? amounts.expenses : "0");
+  if (result.total !== undefined && expenses.success) result.collected = new Decimal(result.total).minus(expenses.data).toFixed(2);
   return result;
 }
 

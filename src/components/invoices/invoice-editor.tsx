@@ -13,9 +13,11 @@ import { checkInvoiceMath, discountedInvoiceTotal, discountedLineTotal, hasInvoi
 import { categoryName } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
 import { manualInvoiceTotal, prepareManualLines } from "@/lib/manual-invoice";
+import { countToLitres,isCountUnit,priceForExactLine } from "@/lib/invoice-volume";
 import { validGrossWeight } from "@/lib/invoice-weight";
 import { normalizeUnit } from "@/lib/normalize";
 import { isValidUkrainianIban, normalizeSupplierIban } from "@/lib/validation/invoice";
+import { codeEvidence } from "@/lib/invoice-code-evidence";
 import { createProfitMatcher, profitName, searchProfit, type ProfitEntry } from "@/lib/profit-match";
 import { profitAliasKey, type InvoiceProfitAlias } from "@/lib/invoice-profit-code";
 import { ProductPicker, type PickerValue, type Suggestion } from "./product-picker";
@@ -27,6 +29,10 @@ export interface EditorItem {
   key: string;
   name_raw: string;
   article_number?: string;
+  printedProfitCode?:string|null;
+  readArticleCode?:string|null;
+  supplierArticleProfitCode?:string|null;
+  supplierArticleSupplierId?:string|null;
   quantity: string;
   gross_weight?: string;
   unit: string;
@@ -124,10 +130,13 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
     const known = key ? catalogueEntries.get(aliasMap.get(key) ?? "") : undefined;
     const linked = item.product.profit_code ? catalogueEntries.get(item.product.profit_code) : undefined;
     const found = matchProfit(item.name_raw, (item.conf.name ?? 1) >= LOW_CONF);
-    const auto = known ?? found.auto ?? linked;
-    const choices = auto ? [auto, ...found.choices.filter((x) => x.code !== auto.code)] : found.choices;
-    return { auto, choices, remembered: !!known };
-  }), [s.items, matchProfit, mode, aliasMap, catalogueEntries]);
+    const article=item.article_number?.trim()===item.readArticleCode?item.readArticleCode:null;
+    const matched=article&&item.supplierArticleSupplierId===s.supplier.id?item.supplierArticleProfitCode:null;
+    const evidence=codeEvidence(catalogueEntries,item.printedProfitCode,article,matched);
+    const auto=evidence.conflict?null:evidence.auto??known??found.auto??linked;
+    const choices=[...new Map([...(auto?[auto]:[]),...evidence.choices,...found.choices].map(x=>[x.code,x])).values()];
+    return { auto, choices, remembered: !!known||!!evidence.auto };
+  }), [s.items, s.supplier.id, matchProfit, mode, aliasMap, catalogueEntries]);
   const profitCodes = s.items.map((it, i) => {
     if (it.chosenProfitCode !== undefined) return it.chosenProfitCode;
     if (mode === "edit") return it.savedLineProfitCode === undefined ? it.product.profit_code ?? null : it.savedLineProfitCode;
@@ -154,6 +163,25 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
 
   function setItem(i: number, patch: Partial<EditorItem>) {
     setS((prev) => ({ ...prev, items: prev.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
+  }
+
+  function changeInvoiceUnit(i:number,unit:string) {
+    const item=s.items[i];
+    const current=normalizeUnit(item.unit);
+    if(canEditWeights && unit==="л" && isCountUnit(current)){
+      const converted=!Number(item.discount_amount||0)&&!Number(item.discount_percent||0)
+       ?countToLitres(item.quantity,item.package_size,item.package_unit,item.line_total):null;
+      setItem(i,{gross_weight:"",...(converted??{unit,quantity:""})});
+      return;
+    }
+    setItem(i,{unit,...(unit!=="кг"?{gross_weight:""}:{})});
+  }
+
+  function changeInvoiceQuantity(i:number,quantity:string) {
+    const item=s.items[i];
+    const converted=canEditWeights&&normalizeUnit(item.unit)==="л"&&!Number(item.discount_amount||0)&&!Number(item.discount_percent||0)
+      ?priceForExactLine(quantity,item.line_total):null;
+    setItem(i,{quantity,...(converted!==null?{unit_price:converted}:{})});
   }
 
   function chooseSupplier(name: string) {
@@ -396,13 +424,14 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                 <span className="mb-1 block text-[11px] text-muted">{t(canEditWeights && unit === "кг" ? "inv.netWeight" : "inv.qty")}</span>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,auto)] gap-2">
                   <Input aria-label={t(canEditWeights && unit === "кг" ? "inv.netWeight" : "inv.qty")} inputMode="decimal" value={it.quantity} doubt={doubt(it.conf.quantity, it.quantity)}
-                    onChange={(e) => setItem(i, { quantity: e.target.value })} />
+                    onChange={(e) => changeInvoiceQuantity(i,e.target.value)} />
                   <Select aria-label={t("inv.unit")} value={unit} doubt={doubt(it.conf.unit, it.unit)}
-                    onChange={(e) => setItem(i, { unit: e.target.value, ...(e.target.value !== "кг" ? { gross_weight: "" } : {}) })}>
+                    onChange={(e) => changeInvoiceUnit(i,e.target.value)}>
                     {!unit && <option value="" disabled>—</option>}
                     {units.map((value) => <option key={value} value={value}>{value}</option>)}
                   </Select>
                 </div>
+                {canEditWeights&&unit==="л"&&<p className="mt-1 text-xs text-muted">{t("inv.litreCorrection")}</p>}
                 {canEditWeights && unit === "кг" ? (
                   <div className="mt-2">
                     <Field label={t("inv.grossWeight")}>
@@ -423,6 +452,7 @@ export function InvoiceEditor({ invoiceId, version, initial, mode, categories, s
                 ) : null}
               </div>
               <div className="col-span-12">
+                {mode==="confirm"&&it.printedProfitCode&&catalogueEntries.has(it.printedProfitCode)&&<p className="mb-1 text-xs text-muted">{t("inv.printedProfitCode",{code:it.printedProfitCode})}</p>}
                 <Field label={t("prod.profitCode")}>
                   <Select
                     value={profitCodes[i] ?? ""}

@@ -40,6 +40,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
       {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>{t("collection.exportDay")}</Link>:null}
+      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?format=pdf&day="+day+(chosen?"&restaurant="+chosen.id:"")}>{t("collection.exportDayPdf")}</Link>:null}
     </form>
     {access.edit&&can(session.role,"exportData")&&restaurants.length>0&&
       <form action="/api/collection/export" method="get" className="rounded-xl border border-line bg-white p-3 space-y-3">
@@ -57,6 +58,8 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
         <div className="flex flex-wrap gap-2">
           <button type="submit" name="mode" value="period" className={buttonVariants({variant:"outline"})}>{t("collection.exportPeriod")}</button>
           <button type="submit" name="mode" value="all" formNoValidate className={buttonVariants({variant:"outline"})}>{t("collection.exportAllTime")}</button>
+          <button type="submit" name="mode" value="period-pdf" className={buttonVariants({variant:"outline"})}>{t("collection.exportPeriodPdf")}</button>
+          <button type="submit" name="mode" value="all-pdf" formNoValidate className={buttonVariants({variant:"outline"})}>{t("collection.exportAllTimePdf")}</button>
         </div>
       </form>}
     <p className="text-sm text-muted">{t("collection.manualNote")}</p>

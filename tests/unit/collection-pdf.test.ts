@@ -1,0 +1,21 @@
+import {expect,it} from "vitest";
+import {collectionPdf,collectionPdfDefinition} from "@/lib/collection-pdf";
+import type {CollectionReport} from "@/lib/cash-collection";
+import type { ContentTable } from "pdfmake/interfaces";
+const restaurants=[{id:"a",name:"Happy Grill"},{id:"b",name:"Колиба"}];
+const report:CollectionReport={restaurant_id:"a",report_date:"2026-12-28",amounts:{turnover:"100",service:"10",taxi:"5",expenses:"2",collected:"999"},note:"Примітка звіту",banquet_prepayments:[{amount:"25",banquetDate:"2027-01-02",note:"Зал 1"}],version:1,updated_at:"2026-12-28"};
+it("creates a row-wise PDF with real reports, blanks, calculated totals, and banquet details",async()=>{
+  const def=collectionPdfDefinition(restaurants,[report]);
+  expect(def.pageSize).toBe("A4");
+  expect(def.pageOrientation).toBe("landscape");
+  const table=(def.content as ContentTable[])[1].table.body;
+  expect(table[0]).toEqual([expect.objectContaining({text:"Стаття"}),expect.objectContaining({text:"Happy Grill"}),expect.objectContaining({text:"Колиба"})]);
+  const find=(label:string)=>table.filter(row=>(row[0] as {text:string}).text===label);
+  expect(find("Всього").map(row=>(row[1] as {text:string}).text)).toEqual(["90,00","85,00"]);
+  expect(find("Здано")[0]).toEqual([expect.objectContaining({text:"Здано"}),expect.objectContaining({text:"83,00"}),expect.objectContaining({text:""})]);
+  expect(find("Дата банкету / Примітка")[0][1]).toMatchObject({text:"02.01.2027\nЗал 1"});
+  expect(find("Примітка")[0][1]).toMatchObject({text:"Примітка звіту"});
+  const bytes=await collectionPdf(restaurants,[report]);expect(bytes.subarray(0,5).toString()).toBe("%PDF-");
+  expect(report.amounts.collected).toBe("999");
+  expect(collectionPdfDefinition([restaurants[0]],[report]).pageOrientation).toBe("portrait");
+});

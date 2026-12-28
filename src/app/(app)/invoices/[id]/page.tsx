@@ -13,6 +13,7 @@ import { Money, PaymentBadge, PriceDelta, StatusBadge } from "@/components/commo
 import { InvoiceEditor, type EditorInitial, type EditorItem } from "@/components/invoices/invoice-editor";
 import { ConfirmedEditToggle, DeleteInvoiceButton, RecognitionPoller, RetryButton } from "@/components/invoices/invoice-client";
 import { ConfirmedProfitCode } from "@/components/invoices/confirmed-profit-code";
+import { readPrintedCode,verifiedSupplierArticles } from "@/lib/invoice-code-evidence";
 import { invoiceLineProfitCode } from "@/lib/invoice-profit-code";
 import { readInvoiceProfitAliases } from "@/lib/invoice-profit-aliases.server";
 import { PaymentsPanel } from "@/components/invoices/payments-panel";
@@ -92,6 +93,25 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const profitAliases = profitAliasSupplierId
     ? (await readInvoiceProfitAliases(supabase, session.organizationId, inv.restaurant_id, profitAliasSupplierId)).rows : [];
 
+  // A supplier's article is evidence only when it maps to one explicitly confirmed
+  // Profit code in the authorized restaurant. Never assume generic SKU = Profit.
+  const articles=[...new Set((reviewable?rec?.extraction?.items??[]:[]).flatMap(it=>{const code=readPrintedCode(it.article_number);return code?[code]:[];}))];
+  const articleRows:{article_number:string|null;profit_code:string|null;profit_code_set:boolean}[]=[];
+  let articlesFailed=false;
+  if(profitAliasSupplierId&&articles.length){
+    for(let i=0;i<articles.length;i+=40){
+      for(let offset=0;;offset+=500){
+        const {data,error}=await supabase.from("invoice_items").select("article_number,profit_code,profit_code_set,invoices!inner(supplier_id,restaurant_id,status)")
+          .eq("organization_id",session.organizationId).eq("invoices.restaurant_id",inv.restaurant_id).eq("invoices.supplier_id",profitAliasSupplierId)
+          .eq("invoices.status","confirmed").in("article_number",articles.slice(i,i+40)).order("id").range(offset,offset+499);
+        if(error){articlesFailed=true;break;}
+        articleRows.push(...(data??[]));
+        if((data??[]).length<500)break;
+      }
+    }
+  }
+  const verifiedArticles=verifiedSupplierArticles(articlesFailed?[]:articleRows,profitCatalogue);
+
   // Resolve current catalogue codes, not OCR-generated codes or stale snapshots.
   const candidateIds = [...new Set((reviewable ? (rec?.matches ?? []) : []).flatMap((m) => [
     ...m.candidates.map((c) => c.id), ...(m.product_id ? [m.product_id] : []),
@@ -126,6 +146,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       });
       return {
         key: `r${i}`,
+        article_number: v(it.article_number),
+        printedProfitCode:readPrintedCode(it.profit_code),
+        readArticleCode:readPrintedCode(it.article_number),
+        supplierArticleProfitCode:verifiedArticles.get(readPrintedCode(it.article_number)??"")??null,
+        supplierArticleSupplierId:profitAliasSupplierId,
         name_raw: v(it.name), quantity: v(it.quantity), unit: v(it.unit) || "шт", unit_price: v(it.unit_price), line_total: v(it.line_total), discount_amount: v(it.discount_amount), discount_percent: v(it.discount_percent),
         package_size: v(it.package_size), package_unit: v(it.package_unit), vat_rate: v(it.vat_rate),
         product: { product_id: current ? auto?.product_id ?? null : null, product_label: current?.name ?? null, product_unit: current?.base_unit ?? null, profit_code: current?.profit_code ?? null },

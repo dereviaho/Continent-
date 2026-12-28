@@ -13,6 +13,8 @@ const LegalType = z.object({
 
 const Item = z.object({
   name: Field.describe("Product name exactly as written in the document"),
+  article_number: Field.describe("Printed supplier item code, article or SKU exactly as written, preserve leading zeroes. Null if absent. Not a guessed Profit code.").optional(),
+  profit_code: Field.describe("Product code explicitly labeled Profit on the document; null if not explicitly labeled Profit. Never infer from a generic article, barcode or name.").optional(),
   quantity: Field.describe("Decimal number with dot, e.g. '12.5'"),
   unit: Field.describe("Unit as written: кг, г, л, мл, шт, уп, ящ ..."),
   unit_price: Field.describe("Price per unit, decimal with dot"),

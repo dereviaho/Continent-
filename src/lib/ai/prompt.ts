@@ -13,6 +13,7 @@ Rules:
 - ЄДРПОУ: the seller's 8-digit code (or 10-digit ІПН for ФОП). Digits only.
 - items: every product line in order across all pages. Do not include subtotal/VAT/total rows, deliveries of returnable
   containers only if listed as a priced line. Keep product names verbatim (including grade, brand, packaging, processing).
+- Read separate article or item-code columns exactly into article_number, preserving letters and leading zeros; only extract profit_code if a code is explicitly labeled Profit. Never guess a code from the name or treat a generic supplier article or barcode as an identified Profit code.
 - Keep the written sales quantity and unit (e.g. 4 bottles); do not overwrite them with liters or kilograms.
 - For a package line, extract the printed volume or weight of ONE billed package only, including the unit. If a product description says 0.75 L per bottle, report package_size "0.75", package_unit "л". Do not use the number of bottles in a case as volume, or infer a missing capacity.
 - Discounts (знижка, скидка, discount): capture explicit discount_amount and/or discount_percent as positive numbers, at the level where each applies.
