@@ -38,12 +38,12 @@ export default async function ProcurementPage({searchParams}:{searchParams:Promi
  }
  let suppliers:ProcurementSupplier[]=[],analysis:SupplierAnalysis={},supplierError=false,historyError=false;
  if(chosen&&listings.length){
-  try{suppliers=await loadProcurementSuppliers(db,session.organizationId);}catch{supplierError=true;}
+  try{suppliers=await loadProcurementSuppliers(db,session.organizationId,chosen.id,day);}catch{supplierError=true;}
   if(!supplierError){
    try{analysis=analyzeProcurementSuppliers(listings,suppliers,await loadProcurementObservations(db,session.organizationId,chosen.id,day));}catch{historyError=true;}
   }
  }
  return <div className="space-y-4"><PageHeader title={t("nav.procurement")} subtitle={chosen?.name}/>
- {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} request={request} progress={progress} receiptError={receiptError} canMarkOrdered={canMarkOrdered} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
+ {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} request={request} progress={progress} receiptError={receiptError} canMarkOrdered={canMarkOrdered} canExportAll={session.role!=="restaurant_admin"} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
  </div>;
 }

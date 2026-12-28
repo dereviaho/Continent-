@@ -13,7 +13,7 @@ type Draft={entries:Entries;version:number|null;dirty:boolean};
 const inputStyle="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-2 text-sm";
 const buttonStyle="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium disabled:opacity-50";
 const fields=["quantity","balance","consumption","note"] as const;
-export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,suppliers=[],analysis={},supplierError=false,historyError=false,request=null,progress={},receiptError=false,canMarkOrdered=false}:{restaurants:{id:string;name:string}[];restaurantId:string;day:string;catalogs:ProcurementCatalog[];orders:ProcurementOrder[];suppliers?:ProcurementSupplier[];analysis?:SupplierAnalysis;supplierError?:boolean;historyError?:boolean;request?:ProcurementRequest|null;progress?:RequestProgress;receiptError?:boolean;canMarkOrdered?:boolean}){
+export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,suppliers=[],analysis={},supplierError=false,historyError=false,request=null,progress={},receiptError=false,canMarkOrdered=false,canExportAll=false}:{restaurants:{id:string;name:string}[];restaurantId:string;day:string;catalogs:ProcurementCatalog[];orders:ProcurementOrder[];suppliers?:ProcurementSupplier[];analysis?:SupplierAnalysis;supplierError?:boolean;historyError?:boolean;request?:ProcurementRequest|null;progress?:RequestProgress;receiptError?:boolean;canMarkOrdered?:boolean;canExportAll?:boolean}){
  const {t,locale}=useT();
  const router=useRouter();
  const [localRequest,setLocalRequest]=useState<ProcurementRequest|null>(null);
@@ -87,7 +87,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   }
   return versions;
  }
- async function submit(exportPdf:boolean){
+ async function submit(exportPdf:boolean,all=false){
   setError("");setMessage("");
   if(!placed&&focusFirstIssue()){setError(t("procurement.fixFields"));return;}
   setBusy(true);
@@ -95,10 +95,10 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    if(!placed)await save();
    setMessage(t("common.saved"));
    if(exportPdf){
-    const response=await fetch("/api/procurement/export?"+new URLSearchParams({restaurant:restaurantId,day}),{cache:"no-store"});
+    const response=await fetch("/api/procurement/export?"+new URLSearchParams({restaurant:all?"all":restaurantId,day}),{cache:"no-store"});
     if(!response.ok){const json=await response.json().catch(()=>({}));throw new ClientApiError(response.status,json.error??"internal_error");}
     const url=URL.createObjectURL(await response.blob());
-    const a=document.createElement("a");a.href=url;a.download="procurement-"+day+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    const a=document.createElement("a");a.href=url;a.download="procurement-"+(all?"all-":"")+day+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
    }
   }catch(e){setError(errorText(t,e));}finally{setBusy(false);}
  }
@@ -145,6 +145,8 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   const id=drafts[tab]?.entries[r.row]?.supplierId??"";
   const selected=id?supplierDirectory.get(id):undefined;
   const current=id?(selected?.name??t("procurement.supplierUnavailable")):(r.supplier||"—");
+  const same=activeSuppliers.filter(s=>s.name.trim().toLocaleLowerCase("uk")===r.supplier.trim().toLocaleLowerCase("uk"));
+  const entity=id?selected:same.length===1?same[0]:undefined;
   const key=analysisKey(r);
   const stats=key?analysis[key]??[]:[];
   const best=stats.length>1?stats[0]:undefined;
@@ -154,19 +156,26 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   const issue=fieldIssues.get(issueKey(String(r.row),"supplierId"));
   const optionLabel=(s:ProcurementSupplier)=>{
    const history=stats.find(stat=>stat.supplierId===s.id);
-   return s.name+(s.edrpou?" · "+s.edrpou:"")+(history?" · "+formatMoney(history.avgPrice,locale)+"/"+history.unit+" · "+formatNumber(history.quantity,locale)+" "+history.unit:"");
+   return s.name+(s.legalType?" · "+(s.legalType==="fop"?"ФОП":"ТОВ"):"")+(s.edrpou?" · "+s.edrpou:"")+(history?" · "+formatMoney(history.avgPrice,locale)+"/"+history.unit+" · "+formatNumber(history.quantity,locale)+" "+history.unit:"");
   };
   return <div className="min-w-0 space-y-1">
    <button type="button" disabled={busy||supplierError||locked} onClick={()=>setSupplierPicker(expanded?null:{tab,row:r.row,layout})}
     className={inputStyle+" text-left break-words "+(issue?"!border-red-600 !bg-red-50":"")}
     aria-label={t("procurement.chooseSupplier")+" · "+(r.name||t("procurement.line",{n:r.row}))} aria-expanded={expanded}
-    data-procurement-field="supplierId" data-procurement-row={r.row} data-procurement-catalog={tab}>{current} <span className="text-muted">▾</span></button>
+    data-procurement-field="supplierId" data-procurement-row={r.row} data-procurement-catalog={tab}>{current} <span className="text-muted">▾</span>{!locked&&<span className="mt-1 block text-xs font-medium text-blue-700">{t("procurement.chooseSupplier")}</span>}</button>
    {expanded&&<select value={id} onChange={e=>{update(r.row,"supplierId",e.target.value);setSupplierPicker(null);}} className={inputStyle} aria-label={t("procurement.chooseSupplier")} disabled={busy||locked}>
     <option value="">{t("procurement.templateSupplier")}: {r.supplier||"—"}</option>
     {id&&(!selected||selected.is_archived)&&<option value={id} disabled>{current}</option>}
     {stats.filter(stat=>supplierDirectory.has(stat.supplierId)).map(stat=>{const s=supplierDirectory.get(stat.supplierId)!;return <option key={s.id} value={s.id}>{(best?.supplierId===s.id?"★ ":"")+optionLabel(s)}</option>;})}
     {activeSuppliers.filter(s=>!stats.some(stat=>stat.supplierId===s.id)).map(s=><option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
    </select>}
+   <div className="text-xs text-muted">{t("procurement.legalEntity")}: {entity?.legalType?(entity.legalType==="fop"?"ФОП":"ТОВ")+(entity.edrpou?" · "+entity.edrpou:""):t("procurement.noLegalEntity")}</div>
+   {expanded&&!locked&&<label className="block text-xs text-muted">{t("procurement.chooseLegalEntity")}
+    <select aria-label={t("procurement.chooseLegalEntity")} className={inputStyle} value={entity?.legalType?entity.id:""} disabled={busy||supplierError} onChange={e=>{if(e.target.value){update(r.row,"supplierId",e.target.value);setSupplierPicker(null);}}}>
+     <option value="">{t("procurement.chooseLegalEntity")}</option>
+     {(["fop","tov"] as const).map(type=><optgroup key={type} label={type==="fop"?"ФОП":"ТОВ"}>{activeSuppliers.filter(s=>s.legalType===type).map(s=><option key={s.id} value={s.id}>{optionLabel(s)}</option>)}</optgroup>)}
+    </select>
+   </label>}
    {issue&&<span className="block text-xs text-red-700">{t("procurement."+issue.reason)}</span>}
    {hint&&!historyError&&<div className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">
     <div className="font-medium">{t(best?"procurement.recommended":"procurement.historyOne")}: {supplierDirectory.get(hint.supplierId)?.name}</div>
@@ -211,6 +220,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
     {!placed&&<button disabled={!dirty||busy||locked} onClick={()=>submit(false)} className={buttonStyle}>{busy?t("common.saving"):t("procurement.saveAll")}</button>}
     {canMarkOrdered&&!placed&&<button disabled={!ordered||busy||locked} onClick={markOrdered} className="rounded-xl border border-emerald-600 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900 disabled:opacity-50">{t("procurement.markOrder")}</button>}
     <button disabled={(!ordered&&!issueCount)||busy||receiptError} onClick={()=>submit(true)} className="rounded-xl bg-graphite px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{t("procurement.export")}</button>
+    {canExportAll&&<button disabled={busy||receiptError} onClick={()=>submit(true,true)} className={buttonStyle}>{t("procurement.exportAll")}</button>}
     {error?<span role="alert" className="text-sm text-red-700">{error}</span>:message?<span role="status" className="text-sm text-green-700">{message}</span>:dirty?<span className="text-xs text-muted">{t("procurement.dirty")}</span>:null}
    </div>
   </>}
