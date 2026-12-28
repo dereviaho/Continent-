@@ -4,13 +4,23 @@ import type { ProcurementSupplier } from "./procurement";
 import type { PurchaseObservation } from "./procurement-supplier-analysis";
 
 type Db=Awaited<ReturnType<typeof createClient>>;
-export async function loadProcurementSuppliers(db:Db,organizationId:string):Promise<ProcurementSupplier[]> {
+export async function loadProcurementSuppliers(db:Db,organizationId:string,restaurantId?:string,day?:string):Promise<ProcurementSupplier[]> {
  const suppliers:ProcurementSupplier[]=[];
  for(let offset=0;;offset+=500){
   const {data,error}=await db.from("suppliers").select("id,name,is_archived,edrpou").eq("organization_id",organizationId).order("id").range(offset,offset+499);
   if(error)throw new Error("Could not load procurement suppliers");
   suppliers.push(...(data??[]));
   if((data??[]).length<500)break;
+ }
+ if(restaurantId&&day){
+  const types=new Map<string,Set<"fop"|"tov">>();
+  for(let offset=0;;offset+=500){
+   const {data,error}=await db.from("invoices").select("supplier_id,supplier_legal_type").eq("organization_id",organizationId).eq("restaurant_id",restaurantId).eq("status","confirmed").lte("invoice_date",day).in("supplier_legal_type",["fop","tov"]).order("id").range(offset,offset+499);
+   if(error)throw new Error("Could not load supplier legal entities");
+   for(const row of data??[]){if(!row.supplier_id||!(row.supplier_legal_type==="fop"||row.supplier_legal_type==="tov"))continue;const set=types.get(row.supplier_id)??new Set<"fop"|"tov">();set.add(row.supplier_legal_type);types.set(row.supplier_id,set);}
+   if((data??[]).length<500)break;
+  }
+  for(const supplier of suppliers){const set=types.get(supplier.id);supplier.legalType=set?.size===1?[...set][0]:null;}
  }
  return suppliers.sort((a,b)=>a.name.localeCompare(b.name,"uk")||a.id.localeCompare(b.id));
 }

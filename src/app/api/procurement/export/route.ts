@@ -22,7 +22,6 @@ export const GET=apiRoute({capability:"manageProcurement"},async(req,{session})=
  const restaurants=await restaurantQuery;
  if(restaurants.error)dbError(restaurants.error);
  if(!restaurants.data?.length)throw new ApiError(404,"not_found");
- const suppliers=await loadProcurementSuppliers(db,session.organizationId);
  const lists:ProcurementGroup[][]=[];
  for(const restaurant of restaurants.data){
   const [catalogs,orders]=await Promise.all([
@@ -31,6 +30,7 @@ export const GET=apiRoute({capability:"manageProcurement"},async(req,{session})=
   ]);
   if(catalogs.error)dbError(catalogs.error);
   if(orders.error)dbError(orders.error);
+  const suppliers=await loadProcurementSuppliers(db,session.organizationId,restaurant.id,day);
   let groups:ProcurementGroup[];
   try{groups=groupProcurement(catalogs.data as ProcurementCatalog[],orders.data as ProcurementOrder[],suppliers);}
   catch{throw new ApiError(422,"procurement_supplier_unavailable");}

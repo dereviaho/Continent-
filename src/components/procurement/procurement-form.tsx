@@ -145,6 +145,8 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   const id=drafts[tab]?.entries[r.row]?.supplierId??"";
   const selected=id?supplierDirectory.get(id):undefined;
   const current=id?(selected?.name??t("procurement.supplierUnavailable")):(r.supplier||"—");
+  const same=activeSuppliers.filter(s=>s.name.trim().toLocaleLowerCase("uk")===r.supplier.trim().toLocaleLowerCase("uk"));
+  const entity=id?selected:same.length===1?same[0]:undefined;
   const key=analysisKey(r);
   const stats=key?analysis[key]??[]:[];
   const best=stats.length>1?stats[0]:undefined;
@@ -154,7 +156,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   const issue=fieldIssues.get(issueKey(String(r.row),"supplierId"));
   const optionLabel=(s:ProcurementSupplier)=>{
    const history=stats.find(stat=>stat.supplierId===s.id);
-   return s.name+(s.edrpou?" · "+s.edrpou:"")+(history?" · "+formatMoney(history.avgPrice,locale)+"/"+history.unit+" · "+formatNumber(history.quantity,locale)+" "+history.unit:"");
+   return s.name+(s.legalType?" · "+(s.legalType==="fop"?"ФОП":"ТОВ"):"")+(s.edrpou?" · "+s.edrpou:"")+(history?" · "+formatMoney(history.avgPrice,locale)+"/"+history.unit+" · "+formatNumber(history.quantity,locale)+" "+history.unit:"");
   };
   return <div className="min-w-0 space-y-1">
    <button type="button" disabled={busy||supplierError||locked} onClick={()=>setSupplierPicker(expanded?null:{tab,row:r.row,layout})}
@@ -167,6 +169,13 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
     {stats.filter(stat=>supplierDirectory.has(stat.supplierId)).map(stat=>{const s=supplierDirectory.get(stat.supplierId)!;return <option key={s.id} value={s.id}>{(best?.supplierId===s.id?"★ ":"")+optionLabel(s)}</option>;})}
     {activeSuppliers.filter(s=>!stats.some(stat=>stat.supplierId===s.id)).map(s=><option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
    </select>}
+   <div className="text-xs text-muted">{t("procurement.legalEntity")}: {entity?.legalType?(entity.legalType==="fop"?"ФОП":"ТОВ")+(entity.edrpou?" · "+entity.edrpou:""):t("procurement.noLegalEntity")}</div>
+   {expanded&&!locked&&<label className="block text-xs text-muted">{t("procurement.chooseLegalEntity")}
+    <select aria-label={t("procurement.chooseLegalEntity")} className={inputStyle} value={entity?.legalType?entity.id:""} disabled={busy||supplierError} onChange={e=>{if(e.target.value){update(r.row,"supplierId",e.target.value);setSupplierPicker(null);}}}>
+     <option value="">{t("procurement.chooseLegalEntity")}</option>
+     {(["fop","tov"] as const).map(type=><optgroup key={type} label={type==="fop"?"ФОП":"ТОВ"}>{activeSuppliers.filter(s=>s.legalType===type).map(s=><option key={s.id} value={s.id}>{optionLabel(s)}</option>)}</optgroup>)}
+    </select>
+   </label>}
    {issue&&<span className="block text-xs text-red-700">{t("procurement."+issue.reason)}</span>}
    {hint&&!historyError&&<div className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">
     <div className="font-medium">{t(best?"procurement.recommended":"procurement.historyOne")}: {supplierDirectory.get(hint.supplierId)?.name}</div>

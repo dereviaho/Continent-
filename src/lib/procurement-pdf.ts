@@ -16,7 +16,7 @@ export async function procurementPdf(restaurant:string,day:string,groups:Procure
   {text:"Ціни з останньої підтвердженої закупівлі у цього постачальника в цьому ресторані. Суми орієнтовні; без відомої ціни позиції не входять до підсумку.",fontSize:9,color:"#515b66",margin:[0,0,0,10]}
  ];
  for(const group of groups){
-  content.push({text:group.supplier+" · "+group.items.length+" поз.",bold:true,fontSize:12,margin:[0,10,0,5],headlineLevel:1});
+  content.push({text:group.supplier+(group.legalType?" · "+(group.legalType==="fop"?"ФОП":"ТОВ"):"")+(group.edrpou?" · "+group.edrpou:"")+" · "+group.items.length+" поз.",bold:true,fontSize:12,margin:[0,10,0,5],headlineLevel:1});
   const headers=[...(all?["Ресторан"]:[]),"Код Profit","Назва","К-сть","Од.","Ціна / дата","Сума","Коментар"];
   content.push({
    table:{headerRows:1,widths:[...(all?[90]:[]),56,"*",42,35,78,66,all?105:65],body:[

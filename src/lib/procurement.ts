@@ -5,7 +5,7 @@ export interface ProcurementRow { row:number; supplier:string; profitCode:string
 export interface ProcurementCatalog { id:string; position:number; title:string; rows:ProcurementRow[] }
 export type Entry = Partial<Record<"quantity"|"balance"|"consumption"|"note"|"customName"|"supplierId",string>>;
 export type Entries = Record<string,Entry>;
-export interface ProcurementSupplier { id:string; name:string; is_archived:boolean; edrpou?:string|null }
+export interface ProcurementSupplier { id:string; name:string; is_archived:boolean; edrpou?:string|null; legalType?:"fop"|"tov"|null }
 export interface ProcurementOrder { catalog_id:string; entries:Entries; version:number }
 const decimal = z.string().trim().transform(s=>s.replace(",",".")).pipe(z.string().regex(/^\d{1,9}(\.\d{1,4})?$/));
 const entrySchema=z.object({
@@ -58,7 +58,7 @@ export function validateEntries(rows: ProcurementRow[], entries: Entries) {
   return procurementEntryIssues(rows,entries).length===0;
 }
 export interface OrderedRow extends ProcurementRow { quantity:string; note:string; category:string; restaurant?:string; lastPrice?:string; lastPriceDate?:string; estimatedTotal?:string }
-export interface ProcurementGroup {supplier:string; supplierId?:string; items:OrderedRow[]}
+export interface ProcurementGroup {supplier:string; supplierId?:string; legalType?:"fop"|"tov"|null; edrpou?:string|null; items:OrderedRow[]}
 export function groupProcurement(catalogs:ProcurementCatalog[],orders:ProcurementOrder[],suppliers:ProcurementSupplier[] = []) {
  const directory=new Map(suppliers.map(s=>[s.id,s]));
  const normalized=(name:string)=>name.trim().toLocaleLowerCase("uk").replace(/\s+/g," ");
@@ -78,7 +78,7 @@ export function groupProcurement(catalogs:ProcurementCatalog[],orders:Procuremen
   if(e.supplierId&&!selected)throw new Error("Unavailable selected procurement supplier");
   const supplier=selected?.name||r.supplier.trim()||"Не вказано";
   const key=selected?"id:"+selected.id:"label:"+normalized(supplier);
-  if(!groups.has(key))groups.set(key,{supplier,supplierId:selected?.id,items:[]});
+  if(!groups.has(key))groups.set(key,{supplier,supplierId:selected?.id,legalType:selected?.legalType,edrpou:selected?.edrpou,items:[]});
   groups.get(key)!.items.push({...r,supplier,name:r.name.trim()||e.customName||"—",quantity:e.quantity,note:e.note||"",category:cat.title});
  }
  return Array.from(groups.values()).sort((a,b)=>a.supplier.localeCompare(b.supplier,"uk"));
