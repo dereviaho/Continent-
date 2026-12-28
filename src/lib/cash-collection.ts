@@ -94,7 +94,7 @@ export function collectionRowsFor(restaurantNames: string[]) {
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
-export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "cash_issued_yb", "purchase", "household_purchase"] as const;
+export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "cash_issued_yb", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
 export function isCalculatedCollectionRow(key: string) {
   return key === "turnover_subtotal" || key === "total";
 }
