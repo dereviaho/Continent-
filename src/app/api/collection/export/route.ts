@@ -5,8 +5,9 @@ import { validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
 import { collectionPdf } from "@/lib/collection-pdf";
 import { collectionPeriodWorkbook } from "@/lib/collection-workbook";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
+export const GET=apiRoute({capability:"exportCollection"},async(req,{session})=>{
   if(!(await getCollectionAccess()).edit)throw new ApiError(403,"forbidden");
   const search=new URL(req.url).searchParams;
   const day=search.get("day")??"", restaurant=search.get("restaurant")||null;
@@ -22,7 +23,7 @@ export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
       period&&(!validInvoiceExportDay(from)||!validInvoiceExportDay(to)||from>to) ||
       mode===null&&(!validInvoiceExportDay(day)||search.has("from")||search.has("to"))) throw new ApiError(422,"validation_error");
   const db=await createClient();
-  let q=db.from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
+  let q=(session.role==="hr_editor"?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(restaurant)q=q.eq("id",restaurant);
   const {data:restaurants,error}=await q;if(error)dbError(error);
   if(!restaurants?.length)throw new ApiError(404,"not_found");
