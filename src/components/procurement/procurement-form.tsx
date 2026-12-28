@@ -13,7 +13,7 @@ type Draft={entries:Entries;version:number|null;dirty:boolean};
 const inputStyle="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-2 text-sm";
 const buttonStyle="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium disabled:opacity-50";
 const fields=["quantity","balance","consumption","note"] as const;
-export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,suppliers=[],analysis={},supplierError=false,historyError=false,request=null,progress={},receiptError=false,canMarkOrdered=false}:{restaurants:{id:string;name:string}[];restaurantId:string;day:string;catalogs:ProcurementCatalog[];orders:ProcurementOrder[];suppliers?:ProcurementSupplier[];analysis?:SupplierAnalysis;supplierError?:boolean;historyError?:boolean;request?:ProcurementRequest|null;progress?:RequestProgress;receiptError?:boolean;canMarkOrdered?:boolean}){
+export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,suppliers=[],analysis={},supplierError=false,historyError=false,request=null,progress={},receiptError=false,canMarkOrdered=false,canExportAll=false}:{restaurants:{id:string;name:string}[];restaurantId:string;day:string;catalogs:ProcurementCatalog[];orders:ProcurementOrder[];suppliers?:ProcurementSupplier[];analysis?:SupplierAnalysis;supplierError?:boolean;historyError?:boolean;request?:ProcurementRequest|null;progress?:RequestProgress;receiptError?:boolean;canMarkOrdered?:boolean;canExportAll?:boolean}){
  const {t,locale}=useT();
  const router=useRouter();
  const [localRequest,setLocalRequest]=useState<ProcurementRequest|null>(null);
@@ -87,7 +87,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   }
   return versions;
  }
- async function submit(exportPdf:boolean){
+ async function submit(exportPdf:boolean,all=false){
   setError("");setMessage("");
   if(!placed&&focusFirstIssue()){setError(t("procurement.fixFields"));return;}
   setBusy(true);
@@ -95,10 +95,10 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    if(!placed)await save();
    setMessage(t("common.saved"));
    if(exportPdf){
-    const response=await fetch("/api/procurement/export?"+new URLSearchParams({restaurant:restaurantId,day}),{cache:"no-store"});
+    const response=await fetch("/api/procurement/export?"+new URLSearchParams({restaurant:all?"all":restaurantId,day}),{cache:"no-store"});
     if(!response.ok){const json=await response.json().catch(()=>({}));throw new ClientApiError(response.status,json.error??"internal_error");}
     const url=URL.createObjectURL(await response.blob());
-    const a=document.createElement("a");a.href=url;a.download="procurement-"+day+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    const a=document.createElement("a");a.href=url;a.download="procurement-"+(all?"all-":"")+day+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
    }
   }catch(e){setError(errorText(t,e));}finally{setBusy(false);}
  }
@@ -160,7 +160,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    <button type="button" disabled={busy||supplierError||locked} onClick={()=>setSupplierPicker(expanded?null:{tab,row:r.row,layout})}
     className={inputStyle+" text-left break-words "+(issue?"!border-red-600 !bg-red-50":"")}
     aria-label={t("procurement.chooseSupplier")+" · "+(r.name||t("procurement.line",{n:r.row}))} aria-expanded={expanded}
-    data-procurement-field="supplierId" data-procurement-row={r.row} data-procurement-catalog={tab}>{current} <span className="text-muted">▾</span></button>
+    data-procurement-field="supplierId" data-procurement-row={r.row} data-procurement-catalog={tab}>{current} <span className="text-muted">▾</span>{!locked&&<span className="mt-1 block text-xs font-medium text-blue-700">{t("procurement.chooseSupplier")}</span>}</button>
    {expanded&&<select value={id} onChange={e=>{update(r.row,"supplierId",e.target.value);setSupplierPicker(null);}} className={inputStyle} aria-label={t("procurement.chooseSupplier")} disabled={busy||locked}>
     <option value="">{t("procurement.templateSupplier")}: {r.supplier||"—"}</option>
     {id&&(!selected||selected.is_archived)&&<option value={id} disabled>{current}</option>}
@@ -211,6 +211,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
     {!placed&&<button disabled={!dirty||busy||locked} onClick={()=>submit(false)} className={buttonStyle}>{busy?t("common.saving"):t("procurement.saveAll")}</button>}
     {canMarkOrdered&&!placed&&<button disabled={!ordered||busy||locked} onClick={markOrdered} className="rounded-xl border border-emerald-600 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900 disabled:opacity-50">{t("procurement.markOrder")}</button>}
     <button disabled={(!ordered&&!issueCount)||busy||receiptError} onClick={()=>submit(true)} className="rounded-xl bg-graphite px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{t("procurement.export")}</button>
+    {canExportAll&&<button disabled={busy||receiptError} onClick={()=>submit(true,true)} className={buttonStyle}>{t("procurement.exportAll")}</button>}
     {error?<span role="alert" className="text-sm text-red-700">{error}</span>:message?<span role="status" className="text-sm text-green-700">{message}</span>:dirty?<span className="text-xs text-muted">{t("procurement.dirty")}</span>:null}
    </div>
   </>}

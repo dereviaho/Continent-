@@ -9,7 +9,7 @@ export type PurchaseObservation={
  invoice_id:string; profit_code:string|null; profit_code_set:boolean; products:{profit_code:string|null}|null;
  quantity:Numeric; unit:string; unit_price:Numeric; line_total:Numeric; package_size:Numeric; package_unit:string|null;
  discount_amount:Numeric; discount_percent:Numeric; vat_rate:Numeric;
- invoices:{supplier_id:string|null; invoice_date:string; prices_include_vat:boolean; vat_amount:Numeric; vat_rate:Numeric; discount_amount:Numeric; discount_percent:Numeric; math_issues:unknown; currency:string; status:string};
+ invoices:{supplier_id:string|null; invoice_date:string; confirmed_at?:string|null; prices_include_vat:boolean; vat_amount:Numeric; vat_rate:Numeric; discount_amount:Numeric; discount_percent:Numeric; math_issues:unknown; currency:string; status:string};
 };
 export type SupplierStat={supplierId:string; avgPrice:string; quantity:string; invoices:number; latestDate:string; unit:string; pack:string;};
 export type SupplierAnalysis=Record<string,SupplierStat[]>;
@@ -25,7 +25,7 @@ export function analysisKey(row:Pick<ProcurementRow,"profitCode"|"unit">){
  const code=row.profitCode.trim(),unit=comparableUnit(row.unit);
  return code&&unit?JSON.stringify([code,unit]):null;
 }
-function packKey(line:PurchaseObservation,unit:string):string|null{
+export function packKey(line:PurchaseObservation,unit:string):string|null{
  if(unit==="кг"||unit==="л")return "";
  const amount=parseDecimal(line.package_size),raw=line.package_unit?.trim().toLowerCase();
  if(!amount||!amount.gt(0)||!raw)return unit==="шт"&&!amount&&!raw?"":null;
@@ -36,7 +36,7 @@ function packKey(line:PurchaseObservation,unit:string):string|null{
  return null;
 }
 function nonzero(v:Numeric){const d=parseDecimal(v);return v!==null&&(!d||!d.isZero());}
-function grossLine(line:PurchaseObservation):Decimal|null {
+export function grossLine(line:PurchaseObservation):Decimal|null {
  const inv=line.invoices;
  if(!inv||inv.status!=="confirmed"||inv.currency.trim()!=="UAH"||!Array.isArray(inv.math_issues)||inv.math_issues.length||
    nonzero(inv.discount_amount)||nonzero(inv.discount_percent))return null;

@@ -44,6 +44,6 @@ export default async function ProcurementPage({searchParams}:{searchParams:Promi
   }
  }
  return <div className="space-y-4"><PageHeader title={t("nav.procurement")} subtitle={chosen?.name}/>
- {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} request={request} progress={progress} receiptError={receiptError} canMarkOrdered={canMarkOrdered} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
+ {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} request={request} progress={progress} receiptError={receiptError} canMarkOrdered={canMarkOrdered} canExportAll={session.role!=="restaurant_admin"} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
  </div>;
 }
