@@ -32,6 +32,9 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsWithTotals(report.amounts,r.name)] as const]:[];}));
   const banquetCount=Math.max(1,...restaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
   const href=(restaurant?:string)=>"/collection?"+new URLSearchParams({day,...(restaurant?{restaurant}:{})});
+  const canExport=access.edit&&can(session.role,"exportData");
+  const exportHref=(format:"pdf"|"xlsx",restaurant?:string)=>"/api/collection/export?"+new URLSearchParams({day,format,...(restaurant?{restaurant}:{})});
+  const reportDownload=(restaurant?:string,all=false)=><a href={exportHref("pdf",restaurant)} download className={buttonVariants({variant:"default"})}>{t(all?"collection.downloadAllReports":"collection.downloadReport")} · PDF</a>;
   return <div className="space-y-4">
     <PageHeader title={t("nav.collection")} />
     <form className="flex flex-wrap items-end gap-2" action="/collection" method="get">
@@ -39,8 +42,8 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
-      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>{t("collection.exportDay")}</Link>:null}
-      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?format=pdf&day="+day+(chosen?"&restaurant="+chosen.id:"")}>{t("collection.exportDayPdf")}</Link>:null}
+      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("xlsx",chosen?.id)} download>{t("collection.exportDay")}</a>:null}
+      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("pdf",chosen?.id)} download>{t("collection.exportDayPdf")}</a>:null}
     </form>
     {access.edit&&can(session.role,"exportData")&&restaurants.length>0&&
       <form action="/api/collection/export" method="get" className="rounded-xl border border-line bg-white p-3 space-y-3">
@@ -64,13 +67,18 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       </form>}
     <p className="text-sm text-muted">{t("collection.manualNote")}</p>
     {restaurants.length===0?<p>{t("common.noData")}</p>:chosen?
-      <CollectionForm key={chosen.id+day} canEdit={access.edit} organizationId={session.organizationId} restaurantId={chosen.id} restaurantName={chosen.name} reportDate={day} report={byRestaurant.get(chosen.id)??null}/>:
+      <>
+        <CollectionForm key={chosen.id+day} canEdit={access.edit} organizationId={session.organizationId} restaurantId={chosen.id} restaurantName={chosen.name} reportDate={day} report={byRestaurant.get(chosen.id)??null}/>
+        {canExport&&<div className="rounded-xl border border-line bg-white p-3 flex flex-wrap gap-2">{reportDownload(chosen.id)}</div>}
+      </>:
       <>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {restaurants.map(r=><Link key={r.id} href={href(r.id)} className="rounded-xl border border-line bg-white p-4 hover:border-graphite/40">
-            <div className="font-semibold">{r.name}</div><p className={cn("mt-1 text-xs",byRestaurant.has(r.id)?"text-down":"text-muted")}>{t(byRestaurant.has(r.id)?"collection.entered":"collection.notEntered")}</p>
-          </Link>)}
+          {restaurants.map(r=><div key={r.id} className="rounded-xl border border-line bg-white p-4">
+            <Link href={href(r.id)} className="block hover:underline"><div className="font-semibold">{r.name}</div><p className={cn("mt-1 text-xs",byRestaurant.has(r.id)?"text-down":"text-muted")}>{t(byRestaurant.has(r.id)?"collection.entered":"collection.notEntered")}</p></Link>
+            {canExport&&<div className="mt-3">{reportDownload(r.id)}</div>}
+          </div>)}
         </div>
+        {canExport&&<div className="flex justify-end">{reportDownload(undefined,true)}</div>}
         <div className="overflow-x-auto rounded-xl border border-line bg-white">
           <table className="w-full min-w-[650px] border-collapse text-sm"><thead><tr className="bg-canvas"><th className="sticky left-0 min-w-44 border-b border-r border-line bg-canvas p-3 text-left">{t("collection.row")}</th>{restaurants.map(r=><th key={r.id} className="min-w-32 border-b border-r border-line p-3 text-right"><Link href={href(r.id)}>{r.name}</Link></th>)}</tr></thead>
           <tbody>{collectionRowsFor(restaurants.map(r=>r.name)).map(row=>{
@@ -86,6 +94,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
             </tr></Fragment>;
           })}</tbody></table>
         </div>
+        {canExport&&<div className="flex justify-end">{reportDownload(undefined,true)}</div>}
       </>}
   </div>;
 }
