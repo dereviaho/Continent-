@@ -51,25 +51,26 @@ it("gates collection independently of invoice and HR access",()=>{
 });
 
 describe("automatic collection totals",()=>{
- const deductions=["cash_tov","cash_fop","card_tov","card_fop","mono_tov","mono_fop","bank_tov","bank_fop","bolt","glovo","nanny","gardener","freelance_worker","freelance_waiter","music","taxi","cash_issued_yb","purchase","household_purchase"];
- const independent=["mono_tov_hall2","mono_fop_hall2","minibar","cork_fee","staff_menu","hotel","house_rent","generator_rent","things","zoo_extra","used_oil","projector_rent","sauna","broken_dishes","hookah","blogger","dj","expenses","collected"];
+ const deductions=["cash_tov","cash_fop","card_tov","card_fop","mono_tov","mono_fop","bank_tov","bank_fop","bolt","glovo","nanny","gardener","freelance_worker","freelance_waiter","music","taxi","cash_issued_yb","purchase","household_purchase","blogger","dj","hookah"];
+ const independent=["mono_tov_hall2","mono_fop_hall2","minibar","cork_fee","staff_menu","hotel","house_rent","generator_rent","things","zoo_extra","used_oil","projector_rent","sauna","broken_dishes","expenses","collected"];
  const amounts={turnover:"10 000,55",service:"500.10",...Object.fromEntries(deductions.map(k=>[k,"10"])),...Object.fromEntries(independent.map(k=>[k,"999"])),total:"123"};
  it("subtracts exactly the approved payment and expense rows after service, once",()=>{
    expect([...COLLECTION_DEDUCTIONS]).toEqual(deductions);
    const result=collectionAmountsWithTotals(amounts,"Kolyba Hause");
    expect(result.turnover_subtotal).toBe("9500.45");
-   expect(result.total).toBe("9310.45");
+   expect(result.total).toBe("9290.45");
    for(const key of independent)expect(result[key]).toBe("999");
    expect(isCalculatedCollectionRow("collected")).toBe(false);
  });
- it("excludes hidden nanny amounts in Happy and Kin Kao, preserving the existing restrictions",()=>{
+ it("excludes hidden nanny and hookah amounts, preserving the existing restrictions",()=>{
    for (const name of ["Happy Grill","Kin Kao"]) {
      const result=collectionAmountsWithTotals(amounts,name);
-     expect(result.total).toBe("9320.45");
+     expect(result.total).toBe(name==="Happy Grill"?"9290.45":"9300.45");
      expect(result.nanny).toBe("10");
      expect(result.minibar).toBe("999");
    }
-   for (const name of ["Rancho El Gaucho","Їдальня №1"]) expect(collectionAmountsWithTotals(amounts,name).total).toBe("9310.45");
+   expect(collectionAmountsWithTotals(amounts,"Rancho El Gaucho").total).toBe("9290.45");
+   expect(collectionAmountsWithTotals(amounts,"Їдальня №1").total).toBe("9280.45");
  });
  it("accepts newly added amounts in every restaurant without pre-filling anything",()=>{
    const keys=["gardener","freelance_worker","freelance_waiter","cash_issued_yb","purchase","household_purchase"];
@@ -128,4 +129,20 @@ it("places the complete payment and delivery block immediately after the upper s
     expect(rows.slice(0,13)).toEqual(["turnover","service","turnover_subtotal",...payments]);
     expect(rows[13]).toBe(["Happy Grill","Kin Kao"].includes(name)?"staff_menu":"minibar");
   }
+});
+
+it("deducts blogger, DJ and hookah exactly once where applicable, leaving other amounts unchanged",()=>{
+ const amounts={turnover:"13200",service:"200",blogger:"250,50",dj:"100",hookah:"400",taxi:"50",expenses:"1000",collected:"12000",cork_fee:"150"};
+ for (const name of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"]) {
+   const result=collectionAmountsWithTotals(amounts,name);
+   expect(result.turnover_subtotal).toBe("13000.00");
+   expect(result.total).toBe(["Happy Grill","Їдальня №1"].includes(name)?"12199.50":"12599.50");
+   expect(result.expenses).toBe("1000");
+   expect(result.collected).toBe("12000");
+   expect(result.cork_fee).toBe("150");
+   expect(collectionAmountsWithTotals(result,name)).toEqual(result);
+ }
+ expect(collectionAmountsWithTotals({turnover:"100",hookah:"bad"},"Kin Kao").total).toBe("100.00");
+ expect(collectionAmountsWithTotals({turnover:"100",hookah:"bad"},"Happy Grill").total).toBeUndefined();
+ expect(collectionAmountsWithTotals({turnover:"100",blogger:"",dj:"",hookah:""},"Happy Grill").total).toBe("100.00");
 });
