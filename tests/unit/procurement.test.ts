@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { cleanEntries,groupProcurement,procurementInput,validateEntries,type ProcurementCatalog } from "@/lib/procurement";
+import { cleanEntries,groupProcurement,procurementInput,procurementEntryIssues,validateEntries,type ProcurementCatalog } from "@/lib/procurement";
 import { procurementPdf } from "@/lib/procurement-pdf";
 const row={row:6,supplier:"Постачальник А",profitCode:"001",name:"Курка",unit:"кг",averageWeight:"1",kg:""};
 const catalogs:ProcurementCatalog[]=[
@@ -24,4 +24,20 @@ describe("procurement",()=>{
   const pdf=await procurementPdf("Ресторан","2026-12-27",groupProcurement(catalogs,[{catalog_id:"a",version:1,entries:{6:{quantity:"2"}}}]));
   expect(pdf.subarray(0,5).toString()).toBe("%PDF-");expect(pdf.length).toBeGreaterThan(3000);
  });
+});
+
+it("reports exactly the bad cells for decimal format and missing product names, clearing corrected fields",()=>{
+ const rows=[row,{...row,row:7,name:""}];
+ expect(procurementEntryIssues(rows,{6:{quantity:"-3",balance:"abc",consumption:"1,25",note:"ok"},7:{quantity:"2"}})).toEqual([
+  {row:"6",field:"quantity",reason:"invalidNumber"},
+  {row:"6",field:"balance",reason:"invalidNumber"},
+  {row:"7",field:"customName",reason:"requiredName"},
+ ]);
+ expect(procurementEntryIssues(rows,{6:{quantity:"3",balance:"0",consumption:"1,25",note:"ok"},7:{quantity:"2",customName:"Новий товар"}})).toEqual([]);
+ expect(procurementEntryIssues(rows,{6:{quantity:"",balance:"",consumption:" "},7:{quantity:"0"}})).toEqual([]);
+ expect(procurementEntryIssues(rows,{6:{quantity:"1.12345",note:"x".repeat(1001)}})).toEqual([
+  {row:"6",field:"quantity",reason:"invalidNumber"},
+  {row:"6",field:"note",reason:"tooLong"},
+ ]);
+ expect(procurementEntryIssues(rows,{9:{quantity:"1"}})).toEqual([{row:"9",field:null,reason:"unknownRow"}]);
 });
