@@ -26,6 +26,14 @@ describe("ролі та права", () => {
     expect(can("restaurant_admin", "editConfirmedInvoices")).toBe(false);
     expect(navForRole("restaurant_admin").map((n) => n.key)).toEqual(["dashboard", "invoices", "procurement", "collection", "notifications", "documentation", "settings"]);
   });
+  it("HR export is limited to collection, existing grant is checked by the route",()=>{
+    expect(can("hr_editor","exportCollection")).toBe(true);
+    expect(can("hr_editor","exportData")).toBe(false);
+    expect(can("hr_editor","manageProcurement")).toBe(false);
+    expect(can("restaurant_admin","exportCollection")).toBe(false);
+    expect(can("owner","exportCollection")).toBe(true);
+    expect(can("accountant","exportCollection")).toBe(true);
+  });
   it("без ролі — без прав", () => {
     expect(can(null, "uploadInvoices")).toBe(false);
   });

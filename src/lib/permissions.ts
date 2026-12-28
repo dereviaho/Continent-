@@ -22,6 +22,7 @@ export const CAPABILITIES = {
   manageProcurement: ALL,
   viewAnalytics: ORG_WIDE,
   exportData: ORG_WIDE,
+  exportCollection: [...ORG_WIDE, "hr_editor"],
   editConfirmedInvoices: ORG_WIDE,
   deleteInvoices: ORG_WIDE,
   viewPrices: ALL,

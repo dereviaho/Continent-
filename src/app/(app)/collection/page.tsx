@@ -32,7 +32,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsWithTotals(report.amounts,r.name)] as const]:[];}));
   const banquetCount=Math.max(1,...restaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
   const href=(restaurant?:string)=>"/collection?"+new URLSearchParams({day,...(restaurant?{restaurant}:{})});
-  const canExport=access.edit&&can(session.role,"exportData");
+  const canExport=access.edit&&can(session.role,"exportCollection");
   const exportHref=(format:"pdf"|"xlsx",restaurant?:string)=>"/api/collection/export?"+new URLSearchParams({day,format,...(restaurant?{restaurant}:{})});
   const reportDownload=(restaurant?:string,all=false)=><a href={exportHref("pdf",restaurant)} download className={buttonVariants({variant:"default"})}>{t(all?"collection.downloadAllReports":"collection.downloadReport")} · PDF</a>;
   return <div className="space-y-4">
@@ -42,10 +42,10 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
-      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("xlsx",chosen?.id)} download>{t("collection.exportDay")}</a>:null}
-      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("pdf",chosen?.id)} download>{t("collection.exportDayPdf")}</a>:null}
+      {access.edit&&can(session.role,"exportCollection")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("xlsx",chosen?.id)} download>{t("collection.exportDay")}</a>:null}
+      {access.edit&&can(session.role,"exportCollection")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("pdf",chosen?.id)} download>{t("collection.exportDayPdf")}</a>:null}
     </form>
-    {access.edit&&can(session.role,"exportData")&&restaurants.length>0&&
+    {access.edit&&can(session.role,"exportCollection")&&restaurants.length>0&&
       <form action="/api/collection/export" method="get" className="rounded-xl border border-line bg-white p-3 space-y-3">
         <h2 className="font-semibold">{t("collection.exportReports")}</h2>
         <div className="flex flex-wrap items-end gap-2">
