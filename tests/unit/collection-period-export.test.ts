@@ -51,7 +51,7 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.getCell(3,col(all,"Всього (нижній підсумок)")).value).toBe(6800);
   expect(all.getCell(3,col(all,"Кальянник")).value).toBeNull();
   expect(all.getCell(2,col(all,"Витрати")).value).toBe(0);
-  expect(all.getCell(3,col(all,"Здано")).value).toBeNull();
+  expect(all.getCell(3,col(all,"Здано")).value).toBe(6787);
   expect(all.getCell(2,col(all,"Примітка")).value).toBe("Перевірено");
   expect(wb.getWorksheet("Happy Grill")!.rowCount).toBe(3);
   expect(wb.getWorksheet("Їдальня №1")!.rowCount).toBe(1);
@@ -93,4 +93,12 @@ it("rejects invalid period and preserves access restrictions",async()=>{
   mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"accountant",restaurantIds:restaurants.map(r=>r.id)});
   mocks.access.mockResolvedValue({view:false,edit:false});
   expect((await go("mode=all")).status).toBe(403);
+});
+
+it("exports range PDF with the same restaurant and date scoping",async()=>{
+ const response=await go("mode=period-pdf&restaurant="+restaurants[0].id+"&from=2026-12-23&to=2026-12-25");
+ expect(response.status).toBe(200);expect(response.headers.get("content-type")).toBe("application/pdf");
+ expect(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString()).toBe("%PDF-");
+ expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[0].id]);
+ expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","report_date","2026-12-23");
 });

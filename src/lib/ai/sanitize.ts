@@ -23,6 +23,11 @@ export function sanitizeExtraction(x: Extraction): Extraction {
   };
   const date = x.invoice_date.value && isIsoDate(x.invoice_date.value) ? x.invoice_date : { value: null, confidence: 0 };
   const edrpou = normalizeEdrpou(x.supplier_edrpou.value);
+  const code=(f: {value:string|null;confidence:number}|undefined)=>{
+    if(!f)return undefined;
+    const value=f.value?.trim()??"";
+    return value&&value.length<=100&&!/[\x00-\x1f\x7f]/.test(value)?{value,confidence:f.confidence}:{value:null,confidence:0};
+  };
   return {
     ...x,
     supplier_edrpou: { value: edrpou, confidence: edrpou ? x.supplier_edrpou.confidence : 0 },
@@ -35,6 +40,8 @@ export function sanitizeExtraction(x: Extraction): Extraction {
     vat_rate: num(x.vat_rate),
     items: x.items.map((it) => ({
       ...it,
+      article_number:code(it.article_number),
+      profit_code:code(it.profit_code),
       unit: { value: it.unit.value ? normalizeUnit(it.unit.value) : null, confidence: it.unit.confidence },
       quantity: num(it.quantity),
       unit_price: num(it.unit_price),

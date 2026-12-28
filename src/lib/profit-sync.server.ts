@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { canonicalUnit, normalizeNumber, normalizeReceiptNumber, samePartyName, validateNoVat, normalizeNoVat, splitHouseholdInvoice, ProfitReview, type SyncSourceLine, type SyncSourceInvoice, type LocalProduct, type PreparedLine } from "@/lib/profit-sync-validation";
 
 type Config = {host:string;port:number;user:string;password:string;ca:string;restaurants:Record<string,{database:string;store:number}>};
-type Job = {invoice_id:string;organization_id:string;restaurant_id:string;source_version:number;status:string;attempts:number;destination_voucher_id:string|null;reason:string|null};
+type Job = {invoice_id:string;organization_id:string;restaurant_id:string;source_version:number;approved_by:string;status:string;attempts:number;destination_voucher_id:string|null;reason:string|null};
 type Source = SyncSourceInvoice & {id:string;organization_id:string;restaurant_id:string;version:number;status:string;supplier_id:string|null;math_issues:unknown;cash_purchase:boolean;recognition:{manual?:boolean}|null};
 type Party={id:number;name:string;tax:Record<string,string|null>|null};
 type Route={vendorwh:number;recipientwh:number;voucherptype:number};
@@ -125,7 +125,7 @@ export async function processProfitJob(invoiceId:string,orgId?:string){
     const {data:s,error}=await admin.from("invoices").select("id,organization_id,restaurant_id,version,status,supplier_id,supplier_name_raw,supplier_edrpou_raw,recipient_name,recipient_edrpou,invoice_number,invoice_date,total_amount,subtotal,vat_amount,vat_rate,discount_amount,discount_percent,math_issues,cash_purchase,recognition").eq("id",invoiceId).eq("organization_id",job.organization_id).maybeSingle();
     if(error||!s||s.status!=="confirmed"||s.version!==job.source_version)review("Версію накладної змінено або документ недоступний.");
     const source=s as Source;
-    const {data:rows,error:err}=await admin.from("invoice_items").select("line_no,name_raw,product_id,profit_code,profit_code_set,quantity,unit,unit_price,line_total,discount_amount,discount_percent,vat_rate").eq("invoice_id",invoiceId).eq("organization_id",job.organization_id).order("line_no");
+    const {data:rows,error:err}=await admin.from("invoice_items").select("line_no,name_raw,product_id,profit_code,profit_code_set,quantity,unit,unit_price,line_total,discount_amount,discount_percent,vat_rate,package_size,package_unit").eq("invoice_id",invoiceId).eq("organization_id",job.organization_id).order("line_no");
     if(err||!rows?.length)review("Не вдалося отримати товарні рядки.");
     const all=rows as SyncSourceLine[];
     const productIds=Array.from(new Set(all.flatMap(l=>l.product_id?[l.product_id]:[])));
@@ -139,7 +139,11 @@ export async function processProfitJob(invoiceId:string,orgId?:string){
         for(const item of all)item.category_code=categories?.find(c=>c.id===products?.find(p=>p.id===item.product_id)?.category_id)?.code??null;
       }
     }
-    const split=splitHouseholdInvoice(normalizeNoVat(source,all,source.cash_purchase===true&&source.recognition?.manual===true),all);
+    const {data:approval,error:approvalError}=await admin.from("profit_sync_config").select("reviewer_user_id").eq("organization_id",job.organization_id).maybeSingle();
+    if(approvalError||!approval||job.approved_by!==approval.reviewer_user_id)review("Потрібне актуальне підтвердження бухгалтера.");
+    const {data:reviewer,error:reviewerError}=await admin.from("users").select("id,user_roles!inner(role)").eq("id",job.approved_by).eq("organization_id",job.organization_id).eq("is_active",true).eq("user_roles.role","accountant").maybeSingle();
+    if(reviewerError||!reviewer)review("Потрібне актуальне підтвердження бухгалтера.");
+    const split=splitHouseholdInvoice(normalizeNoVat(source,all,true),all);
     if(!split.items.length){
       result={status:"excluded",message:"Лише господарські товари ("+split.excludedCount+" позицій). До Profit не передано."};
     }else{

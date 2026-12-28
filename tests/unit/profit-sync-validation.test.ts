@@ -8,7 +8,13 @@ describe("safe Profit transfer",()=>{
  it("preserves names code quantities and exact amounts",()=>expect(validateNoVat(invoice,[line],[local])).toEqual({total:"30.00",lines:[{line:1,code:"122066",name:"Огірок",qty:"2",unit:"кг",price:"15",total:"30.00",tax:1}]}));
  it("rejects unknown VAT, taxed receipts and mismatched totals",()=>{expect(()=>validateNoVat({...invoice,vat_amount:null},[line],[local])).toThrow();expect(()=>validateNoVat({...invoice,vat_amount:"5"},[line],[local])).toThrow();expect(()=>validateNoVat({...invoice,total_amount:"31"},[line],[local])).toThrow()});
  it("never assumes pieces and kilograms are interchangeable",()=>expect(()=>validateNoVat(invoice,[line],[{...local,unit:"шт."}])).toThrow());
- it("refuses empty codes, blank or different local product names",()=>{expect(()=>validateNoVat(invoice,[{...line,profit_code:null}],[local])).toThrow();expect(()=>validateNoVat(invoice,[line],[{...local,name:""}])).toThrow();expect(()=>validateNoVat(invoice,[line],[{...local,name:"Томат"}])).toThrow()});
+ it("requires an exact unique code in both catalogues and uses the local name irrespective of spelling",()=>{
+  expect(()=>validateNoVat(invoice,[{...line,profit_code:null}],[local])).toThrow();
+  expect(()=>validateNoVat(invoice,[line],[{...local,name:""}])).toThrow();
+  expect(()=>validateNoVat(invoice,[{...line,catalogue_name:undefined}],[local])).toThrow();
+  expect(()=>validateNoVat(invoice,[line],[{...local,code:"122067"}])).toThrow();
+  expect(validateNoVat(invoice,[line],[{...local,name:"ОГІРОК св."}]).lines[0].name).toBe("ОГІРОК св.");
+ });
  it("catches source arithmetic rather than changing invoice totals",()=>expect(()=>validateNoVat(invoice,[{...line,quantity:"1"}],[local])).toThrow());
  it("normalizes number punctuation and unit abbreviations",()=>{expect(normalizeNumber(" ABC-1 ")).toBe("abc1");expect(normalizeReceiptNumber("АРІ-26/0708")).toBe(normalizeReceiptNumber("API-26/0708"));expect(canonicalUnit("лтр")).toBe("л");expect(canonicalUnit("шт.")).toBe("шт")});
  it("distinguishes F2 legal entities and validates initials",()=>{expect(samePartyName("ФОП Чиженко Сергій Леонідович","ЧИЖЕНКО С.Л. ФОП")).toBe(true);expect(samePartyName("ТОВ ЮРАЙКО","ТОВ ЮРАЙКО Ф2")).toBe(false);expect(samePartyName("ФОП Іваненко","ФОП Петренко")).toBe(false)});
@@ -27,7 +33,7 @@ describe("household receipts",()=>{
 });
 
 
-describe("approved manual cash receipts without VAT",()=>{
+describe("approved receipts without VAT",()=>{
  const source={...invoice,vat_amount:null,vat_rate:null};
  it("allows a manual cash receipt with absent tax fields without modifying its stored invoice",()=>{
    const n=normalizeNoVat(source,[{...line,vat_rate:null}],true);
@@ -37,8 +43,14 @@ describe("approved manual cash receipts without VAT",()=>{
  it("allows omitted VAT amount if the invoice explicitly shows a zero rate",()=>{
    expect(normalizeNoVat({...source,vat_rate:"0"},[line],false).vat_amount).toBe("0");
  });
- it("does not assume unknown tax on a photographed receipt",()=>{
+ it("does not default unknown tax without accountant approval",()=>{
    expect(normalizeNoVat(source,[line],false).vat_amount).toBeNull();
+ });
+ it("defaults omitted VAT only for approved, tax-consistent photo receipts",()=>{
+   const noTax={...source,subtotal:null};
+   expect(normalizeNoVat(noTax,[{...line,vat_rate:null}],true).vat_amount).toBe("0");
+   expect(normalizeNoVat({...noTax,total_amount:"31"},[line],true).vat_amount).toBeNull();
+   expect(normalizeNoVat({...source,subtotal:"25"},[line],true).vat_amount).toBeNull();
  });
  it("never hides positive document or line VAT",()=>{
    expect(normalizeNoVat({...source,vat_rate:"20"},[line],true).vat_amount).toBeNull();
@@ -48,5 +60,21 @@ describe("approved manual cash receipts without VAT",()=>{
  it("still requires recipient and exact arithmetic",()=>{
    expect(()=>validateNoVat(normalizeNoVat({...source,recipient_name:null},[line],true),[line],[local])).toThrow();
    expect(()=>validateNoVat(normalizeNoVat({...source,total_amount:"31"},[line],true),[line],[local])).toThrow();
+ });
+});
+
+describe("verified unit conversion for Profit",()=>{
+ const drink={...line,unit:"шт",quantity:"4",unit_price:"30",line_total:"120",package_size:"750",package_unit:"мл"};
+ const inv={...invoice,total_amount:"120",subtotal:"120"};
+ it("transfers liters into a native liter SKU and preserves line total",()=>{
+   expect(validateNoVat(inv,[drink],[{...local,unit:"л"}]).lines[0]).toMatchObject({qty:"3",price:"40",total:"120.00",unit:"л"});
+ });
+ it("converts confirmed liters back to native bottle units using explicit volume",()=>{
+   expect(validateNoVat(inv,[{...drink,unit:"л",quantity:"3",unit_price:"40"}],[{...local,unit:"пл"}]).lines[0]).toMatchObject({qty:"4",price:"30",total:"120.00",unit:"пл"});
+ });
+ it("does not guess capacities, noninteger bottles, or convert kilograms into bottles",()=>{
+   expect(()=>validateNoVat(inv,[{...drink,package_size:null}],[{...local,unit:"л"}])).toThrow();
+   expect(()=>validateNoVat(inv,[{...drink,unit:"л",quantity:"2",unit_price:"60"}],[{...local,unit:"шт"}])).toThrow();
+   expect(()=>validateNoVat(inv,[{...drink,unit:"кг"}],[{...local,unit:"л"}])).toThrow();
  });
 });

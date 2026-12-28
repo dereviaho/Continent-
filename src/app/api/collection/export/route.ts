@@ -3,13 +3,18 @@ import ExcelJS from "exceljs";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
+import { collectionPdf } from "@/lib/collection-pdf";
 import { collectionPeriodWorkbook } from "@/lib/collection-workbook";
 import { createClient } from "@/lib/supabase/server";
 export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
   if(!(await getCollectionAccess()).edit)throw new ApiError(403,"forbidden");
   const search=new URL(req.url).searchParams;
   const day=search.get("day")??"", restaurant=search.get("restaurant")||null;
-  const mode=search.get("mode");
+  const rawMode=search.get("mode");
+  const format=search.get("format");
+  const pdf=format==="pdf"||rawMode==="period-pdf"||rawMode==="all-pdf";
+  const mode=rawMode?.replace(/-pdf$/, "")??null;
+  if(format!==null&&format!=="pdf"&&format!=="xlsx" || rawMode!==null&&!["period","all","period-pdf","all-pdf"].includes(rawMode))throw new ApiError(422,"validation_error");
   const from=search.get("from")??"", to=search.get("to")??"";
   const period=mode==="period", all=mode==="all";
   if (restaurant&&!/^[0-9a-f-]{36}$/i.test(restaurant)) throw new ApiError(422,"validation_error");
@@ -34,6 +39,7 @@ export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
       reports.push(...(data??[]) as CollectionReport[]);
       if((data??[]).length<batch)break;
     }
+    if(pdf)return pdfResponse(await collectionPdf(restaurants,reports),period?from+"_"+to:"all-time");
     const wb=collectionPeriodWorkbook(restaurants,reports);
     const bytes=await wb.xlsx.writeBuffer();
     const scope=restaurant?"restaurant-"+restaurant:"all-restaurants";
@@ -44,6 +50,7 @@ export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
   }
   const {data:reports,error:reportError}=await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",restaurants.map(r=>r.id));
   if(reportError)dbError(reportError);
+  if(pdf)return pdfResponse(await collectionPdf(restaurants,(reports??[]) as CollectionReport[],day),day);
   const map=new Map((reports as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
   const amounts=new Map(restaurants.flatMap(r=>{const report=map.get(r.id);return report?[[r.id,collectionAmountsWithTotals(report.amounts,r.name)] as const]:[];}));
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Інкасація",{views:[{state:"frozen",xSplit:1,ySplit:2}]});
@@ -67,3 +74,7 @@ export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
   const bytes=await wb.xlsx.writeBuffer();
   return new Response(new Uint8Array(bytes),{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":`attachment; filename="collection-${day}.xlsx"`,"Cache-Control":"no-store"}});
 });
+
+function pdfResponse(bytes:Buffer, dates:string){
+  return new Response(new Uint8Array(bytes),{headers:{"Content-Type":"application/pdf","Content-Disposition":`attachment; filename="collection-${dates}.pdf"`,"Cache-Control":"no-store"}});
+}
