@@ -3,17 +3,45 @@ import ExcelJS from "exceljs";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
+import { collectionPeriodWorkbook } from "@/lib/collection-workbook";
 import { createClient } from "@/lib/supabase/server";
 export const GET=apiRoute({capability:"exportData"},async(req,{session})=>{
   if(!(await getCollectionAccess()).edit)throw new ApiError(403,"forbidden");
   const search=new URL(req.url).searchParams;
-  const day=search.get("day")??"", restaurant=search.get("restaurant");
-  if(!validInvoiceExportDay(day)||restaurant&&!/^[0-9a-f-]{36}$/i.test(restaurant))throw new ApiError(422,"validation_error");
+  const day=search.get("day")??"", restaurant=search.get("restaurant")||null;
+  const mode=search.get("mode");
+  const from=search.get("from")??"", to=search.get("to")??"";
+  const period=mode==="period", all=mode==="all";
+  if (restaurant&&!/^[0-9a-f-]{36}$/i.test(restaurant)) throw new ApiError(422,"validation_error");
+  if (mode!==null&&!period&&!all || (period||all)&&search.has("day") ||
+      period&&(!validInvoiceExportDay(from)||!validInvoiceExportDay(to)||from>to) ||
+      mode===null&&(!validInvoiceExportDay(day)||search.has("from")||search.has("to"))) throw new ApiError(422,"validation_error");
   const db=await createClient();
   let q=db.from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(restaurant)q=q.eq("id",restaurant);
   const {data:restaurants,error}=await q;if(error)dbError(error);
   if(!restaurants?.length)throw new ApiError(404,"not_found");
+  if(period||all){
+    const reports: CollectionReport[]=[];
+    const batch=500;
+    for(let offset=0;;offset+=batch){
+      let query=db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at")
+        .eq("organization_id",session.organizationId).in("restaurant_id",restaurants.map(r=>r.id))
+        .order("report_date").order("restaurant_id");
+      if(period)query=query.gte("report_date",from).lte("report_date",to);
+      const {data,error}=await query.range(offset,offset+batch-1);
+      if(error)dbError(error);
+      reports.push(...(data??[]) as CollectionReport[]);
+      if((data??[]).length<batch)break;
+    }
+    const wb=collectionPeriodWorkbook(restaurants,reports);
+    const bytes=await wb.xlsx.writeBuffer();
+    const scope=restaurant?"restaurant-"+restaurant:"all-restaurants";
+    const dates=period?from+"_"+to:"all-time";
+    const label=(restaurant?restaurants[0].name:"Усі ресторани").replace(/[\\/:?*"<>|]/g," ").trim();
+    const friendly=encodeURIComponent(`Інкасація - ${label} - ${period?dates:"весь час"}.xlsx`).replace(/['()*]/g,ch=>"%"+ch.charCodeAt(0).toString(16).toUpperCase());
+    return new Response(new Uint8Array(bytes),{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":`attachment; filename="collection-${scope}-${dates}.xlsx"; filename*=UTF-8''${friendly}`,"Cache-Control":"no-store"}});
+  }
   const {data:reports,error:reportError}=await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",restaurants.map(r=>r.id));
   if(reportError)dbError(reportError);
   const map=new Map((reports as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));

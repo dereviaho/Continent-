@@ -1,0 +1,96 @@
+import ExcelJS from "exceljs";
+import { NextRequest } from "next/server";
+import { beforeEach, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/collection/export/route";
+import type { CollectionReport } from "@/lib/cash-collection";
+const mocks=vi.hoisted(()=>({from:vi.fn(),getSession:vi.fn(),access:vi.fn(),filters:vi.fn(),pages:vi.fn()}));
+vi.mock("@/lib/auth",()=>({getSession:mocks.getSession}));
+vi.mock("@/lib/collection-access",()=>({getCollectionAccess:mocks.access}));
+vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:mocks.from})}));
+vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({rpc:async()=>({data:true})})}));
+const restaurants=[{id:"00000000-0000-4000-8000-000000000001",name:"Happy Grill"},{id:"00000000-0000-4000-8000-000000000002",name:"Kin Kao"},{id:"00000000-0000-4000-8000-000000000003",name:"Їдальня №1"}];
+const saved=(restaurant_id:string,report_date:string,amounts:Record<string,string>,note=""):CollectionReport=>({restaurant_id,report_date,amounts,note,banquet_prepayments:[],version:1,updated_at:report_date});
+let reports:CollectionReport[];
+const go=(query:string)=>GET(new NextRequest("https://example.test/api/collection/export?"+query),{params:Promise.resolve({})});
+const file=async(response:Response)=>{expect(response.status).toBe(200);const wb=new ExcelJS.Workbook();await wb.xlsx.load(await response.arrayBuffer());return wb;};
+const col=(sheet:ExcelJS.Worksheet,label:string)=>{let n=0;sheet.getRow(1).eachCell((c,i)=>{if(c.value===label)n=i;});expect(n).toBeGreaterThan(0);return n;};
+
+beforeEach(()=>{
+  vi.clearAllMocks();
+  reports=[
+    saved(restaurants[0].id,"2026-12-23",{turnover:"5000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"0",total:"999"},"Перевірено"),
+    saved(restaurants[1].id,"2026-12-24",{turnover:"7000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"13",total:"999"}),
+    saved(restaurants[0].id,"2026-12-25",{turnover:"1000",service:"0",expenses:"100"}),
+  ];
+  reports[0].banquet_prepayments=[{amount:"123.45",banquetDate:"2027-01-02",note:"Зал 1"},{amount:"500",banquetDate:"2027-01-03",note:"Зал 2"}];
+  mocks.access.mockResolvedValue({view:true,edit:true});
+  mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"owner",restaurantIds:restaurants.map(r=>r.id)});
+  mocks.from.mockImplementation((table:string)=>{
+    let selected:string|undefined, selectedIds:string[]|undefined, lower:string|undefined, upper:string|undefined;
+    const q={
+      select:()=>q,order:()=>q,
+      eq:(key:string,value:string)=>{mocks.filters(table,key,value);if(key==="id")selected=value;return q;},
+      in:(key:string,values:string[])=>{mocks.filters(table,key,values);selectedIds=values;return q;},
+      gte:(key:string,value:string)=>{mocks.filters(table,key,value);lower=value;return q;},
+      lte:(key:string,value:string)=>{mocks.filters(table,key,value);upper=value;return q;},
+      then:(resolve:(data:unknown)=>void)=>resolve({data:restaurants.filter(r=>!selected||r.id===selected),error:null}),
+      range:async(start:number,end:number)=>{mocks.pages(start,end);return {data:reports.filter(r=>selectedIds?.includes(r.restaurant_id)&&(!lower||r.report_date>=lower)&&(!upper||r.report_date<=upper)).slice(start,end+1),error:null};},
+    };return q;
+  });
+});
+
+it("exports all restaurants in one combined sheet and individual restaurant sheets without fake reports",async()=>{
+  const wb=await file(await go("mode=all&from=2026-12-25&to=2026-12-25&restaurant="));
+  expect(wb.worksheets.map(s=>s.name)).toEqual(["Усі звіти","Happy Grill","Kin Kao","Їдальня №1","Передоплати"]);
+  const all=wb.getWorksheet("Усі звіти")!;
+  expect(all.rowCount).toBe(4);
+  expect(all.getCell(2,1).value).toBe("2026-12-23");
+  expect(all.getCell(2,2).value).toBe("Happy Grill");
+  expect(all.getCell(2,col(all,"Всього після обслуговування")).value).toBe(4900);
+  expect(all.getCell(2,col(all,"Всього (нижній підсумок)")).value).toBe(4400);
+  expect(all.getCell(3,col(all,"Всього (нижній підсумок)")).value).toBe(6800);
+  expect(all.getCell(3,col(all,"Кальянник")).value).toBeNull();
+  expect(all.getCell(2,col(all,"Витрати")).value).toBe(0);
+  expect(all.getCell(3,col(all,"Здано")).value).toBeNull();
+  expect(all.getCell(2,col(all,"Примітка")).value).toBe("Перевірено");
+  expect(wb.getWorksheet("Happy Grill")!.rowCount).toBe(3);
+  expect(wb.getWorksheet("Їдальня №1")!.rowCount).toBe(1);
+  const banquets=wb.getWorksheet("Передоплати")!;
+  expect(banquets.getRow(2).values).toEqual([undefined,"2026-12-23","Happy Grill",1,123.45,"2027-01-02","Зал 1"]);
+  expect(banquets.rowCount).toBe(3);
+  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","organization_id","synthetic-org");
+  expect(mocks.filters).not.toHaveBeenCalledWith("cash_collection_reports","report_date",expect.anything());
+});
+
+it("exports only selected restaurant and date range; not a second restaurant or empty days",async()=>{
+  const response=await go("mode=period&restaurant="+restaurants[0].id+"&from=2026-12-24&to=2026-12-26");
+  expect(response.headers.get("content-disposition")).toContain("2026-12-24_2026-12-26");
+  const wb=await file(response);
+  expect(wb.worksheets.map(s=>s.name)).toEqual(["Happy Grill","Передоплати"]);
+  expect(wb.worksheets[0].rowCount).toBe(2);
+  expect(wb.worksheets[0].getCell("A2").value).toBe("2026-12-25");
+  expect(wb.worksheets[1].rowCount).toBe(1);
+  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[0].id]);
+  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","report_date","2026-12-24");
+  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","report_date","2026-12-26");
+});
+
+it("pages beyond the first cap instead of silently losing old reports",async()=>{
+  reports=Array.from({length:501},(_,i)=>saved(restaurants[0].id,new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),{turnover:"1"}));
+  const wb=await file(await go("mode=all&restaurant="+restaurants[0].id));
+  expect(mocks.pages.mock.calls).toEqual([[0,499],[500,999]]);
+  expect(wb.worksheets[0].rowCount).toBe(502);
+});
+
+it("rejects invalid period and preserves access restrictions",async()=>{
+  for(const query of ["mode=period&from=2026-12-31&to=2026-12-01","mode=period&from=2026-02-30&to=2026-12-01","mode=all&day=2026-12-24","mode=invalid","mode=period&from=2026-12-01"]){
+    expect((await go(query)).status).toBe(422);
+  }
+  expect(mocks.from).not.toHaveBeenCalled();
+  expect((await go("mode=all&restaurant=00000000-0000-4000-8000-000000000099")).status).toBe(404);
+  mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"restaurant_admin",restaurantIds:[restaurants[0].id]});
+  expect((await go("mode=all")).status).toBe(403);
+  mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"accountant",restaurantIds:restaurants.map(r=>r.id)});
+  mocks.access.mockResolvedValue({view:false,edit:false});
+  expect((await go("mode=all")).status).toBe(403);
+});
