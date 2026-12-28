@@ -39,8 +39,26 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
-      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>Excel</Link>:null}
+      {access.edit&&can(session.role,"exportData")&&restaurants.length>0?<Link className={buttonVariants({variant:"outline"})} href={"/api/collection/export?day="+day+(chosen?"&restaurant="+chosen.id:"")}>{t("collection.exportDay")}</Link>:null}
     </form>
+    {access.edit&&can(session.role,"exportData")&&restaurants.length>0&&
+      <form action="/api/collection/export" method="get" className="rounded-xl border border-line bg-white p-3 space-y-3">
+        <h2 className="font-semibold">{t("collection.exportReports")}</h2>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block text-xs text-muted">{t("nav.restaurants")}
+            <select name="restaurant" defaultValue={chosen?.id??""} className="mt-1 block h-10 max-w-full rounded-xl border border-line bg-white px-3 text-sm">
+              {restaurants.length>1&&<option value="">{t("collection.all")}</option>}
+              {restaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs text-muted">{t("common.from")}<input type="date" name="from" defaultValue={day.slice(0,7)+"-01"} required className="mt-1 block h-10 rounded-xl border border-line bg-white px-3 text-sm" /></label>
+          <label className="block text-xs text-muted">{t("common.to")}<input type="date" name="to" defaultValue={day} required className="mt-1 block h-10 rounded-xl border border-line bg-white px-3 text-sm" /></label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" name="mode" value="period" className={buttonVariants({variant:"outline"})}>{t("collection.exportPeriod")}</button>
+          <button type="submit" name="mode" value="all" formNoValidate className={buttonVariants({variant:"outline"})}>{t("collection.exportAllTime")}</button>
+        </div>
+      </form>}
     <p className="text-sm text-muted">{t("collection.manualNote")}</p>
     {restaurants.length===0?<p>{t("common.noData")}</p>:chosen?
       <CollectionForm key={chosen.id+day} canEdit={access.edit} organizationId={session.organizationId} restaurantId={chosen.id} restaurantName={chosen.name} reportDate={day} report={byRestaurant.get(chosen.id)??null}/>:
