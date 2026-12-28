@@ -3,6 +3,7 @@ import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { groupProcurement, type ProcurementCatalog,type ProcurementOrder } from "@/lib/procurement";
+import { loadProcurementSuppliers } from "@/lib/procurement-supplier-data";
 import { procurementPdf } from "@/lib/procurement-pdf";
 import { z } from "zod";
 
@@ -23,7 +24,10 @@ export const GET=apiRoute({capability:"manageProcurement"},async(req,{session})=
  if(catalogs.error)dbError(catalogs.error);
  if(orders.error)dbError(orders.error);
  if(!restaurant.data)throw new ApiError(404,"not_found");
- const groups=groupProcurement(catalogs.data as ProcurementCatalog[],orders.data as ProcurementOrder[]);
+ const suppliers=await loadProcurementSuppliers(db,session.organizationId);
+ let groups:ReturnType<typeof groupProcurement>;
+ try{groups=groupProcurement(catalogs.data as ProcurementCatalog[],orders.data as ProcurementOrder[],suppliers);}
+ catch{throw new ApiError(422,"procurement_supplier_unavailable");}
  if(!groups.length)throw new ApiError(422,"procurement_empty");
  const pdf=await procurementPdf(restaurant.data.name,day,groups);
  return new Response(new Uint8Array(pdf),{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="procurement-'+day+'.pdf"',"Cache-Control":"private, no-store"}});
