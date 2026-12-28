@@ -131,6 +131,8 @@ export const messages = {
   "nav.collection": ["Інкасація", "Инкассация", "Cash collection"],
   "collection.row": ["Стаття", "Статья", "Line"],
   "collection.exportDay": ["Excel за день", "Excel за день", "Daily Excel"],
+  "collection.downloadReport": ["Вивантажити звіт", "Выгрузить отчёт", "Download report"],
+  "collection.downloadAllReports": ["Вивантажити всі звіти", "Выгрузить все отчёты", "Download all reports"],
   "collection.exportReports": ["Вивантаження звітів Excel / PDF", "Выгрузка отчётов Excel / PDF", "Export Excel / PDF reports"],
   "collection.exportDayPdf": ["PDF за день", "PDF за день", "Daily PDF"],
   "collection.exportPeriodPdf": ["PDF за період", "PDF за период", "PDF for period"],
