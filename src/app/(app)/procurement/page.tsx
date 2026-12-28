@@ -6,6 +6,8 @@ import { getT } from "@/lib/i18n/server";
 import { kyivDay,validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { PageHeader } from "@/components/common";
 import { ProcurementForm } from "@/components/procurement/procurement-form";
+import { loadProcurementReceipts } from "@/lib/procurement-receipt-data";
+import type { ProcurementRequest,RequestProgress } from "@/lib/procurement-receipts";
 import { loadProcurementSuppliers,loadProcurementObservations } from "@/lib/procurement-supplier-data";
 import { analyzeProcurementSuppliers,type SupplierAnalysis } from "@/lib/procurement-supplier-analysis";
 import type { ProcurementCatalog, ProcurementOrder, ProcurementSupplier } from "@/lib/procurement";
@@ -26,6 +28,14 @@ export default async function ProcurementPage({searchParams}:{searchParams:Promi
  ]):[{data:[],error:null},{data:[],error:null}];
  if(catalogs.error||orders.error)return <p role="alert">{t("common.error")}</p>;
  const listings=(catalogs.data??[]) as ProcurementCatalog[];
+ let request:ProcurementRequest|null=null,progress:RequestProgress={},receiptError=false,canMarkOrdered=false;
+ if(chosen&&listings.length){
+  try{const result=await loadProcurementReceipts(db,session.organizationId,chosen.id,day);request=result.request;progress=result.progress;receiptError=result.error;}catch{receiptError=true;}
+  if(session.role==="accountant"){
+   const grant=await db.from("procurement_access").select("can_mark_ordered").eq("organization_id",session.organizationId).eq("grantee_id",session.id).maybeSingle();
+   canMarkOrdered=!grant.error&&!!grant.data?.can_mark_ordered;
+  }
+ }
  let suppliers:ProcurementSupplier[]=[],analysis:SupplierAnalysis={},supplierError=false,historyError=false;
  if(chosen&&listings.length){
   try{suppliers=await loadProcurementSuppliers(db,session.organizationId);}catch{supplierError=true;}
@@ -34,6 +44,6 @@ export default async function ProcurementPage({searchParams}:{searchParams:Promi
   }
  }
  return <div className="space-y-4"><PageHeader title={t("nav.procurement")} subtitle={chosen?.name}/>
- {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
+ {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} request={request} progress={progress} receiptError={receiptError} canMarkOrdered={canMarkOrdered} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
  </div>;
 }
