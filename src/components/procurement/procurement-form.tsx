@@ -2,7 +2,7 @@
 import { useEffect,useMemo,useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { api,ClientApiError,errorText } from "@/lib/client-api";
-import { cleanEntries,procurementInput,validateEntries,type ProcurementCatalog,type ProcurementOrder,type Entries,type Entry,type ProcurementRow } from "@/lib/procurement";
+import { cleanEntries,procurementInput,procurementEntryIssues,validateEntries,type ProcurementIssue,type ProcurementCatalog,type ProcurementOrder,type Entries,type Entry,type ProcurementRow } from "@/lib/procurement";
 
 type Draft={entries:Entries;version:number|null;dirty:boolean};
 const inputStyle="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-2 text-sm";
@@ -19,6 +19,26 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders}:{
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
+ const [focusTarget,setFocusTarget]=useState<{catalogId:string;issue:ProcurementIssue}|null>(null);
+ const issuesByTab=useMemo(()=>Object.fromEntries(catalogs.map(c=>[c.id,procurementEntryIssues(c.rows,drafts[c.id]?.entries??{})])),[catalogs,drafts]);
+ const issueCount=Object.values(issuesByTab).reduce((sum,issues)=>sum+issues.length,0);
+ const currentIssues=issuesByTab[tab]??[];
+ const issueKey=(row:string,field:keyof Entry|null)=>row+":"+field;
+ const fieldIssues=new Map(currentIssues.map(issue=>[issueKey(issue.row,issue.field),issue]));
+ function focusFirstIssue(){
+  const target=catalogs.find(c=>issuesByTab[c.id]?.length);
+  if(!target)return false;
+  setTab(target.id);setSearch("");
+  setFocusTarget({catalogId:target.id,issue:issuesByTab[target.id][0]});
+  return true;
+ }
+ useEffect(()=>{
+  if(!focusTarget||busy||tab!==focusTarget.catalogId)return;
+  const inputs=document.querySelectorAll<HTMLInputElement>("[data-procurement-field]");
+  const field=Array.from(inputs).find(input=>input.dataset.procurementCatalog===focusTarget.catalogId&&input.dataset.procurementRow===focusTarget.issue.row&&input.dataset.procurementField===focusTarget.issue.field&&input.getClientRects().length>0);
+  if(field){field.focus({preventScroll:true});field.scrollIntoView({block:"center",behavior:"smooth"});}
+  setFocusTarget(null);
+ },[focusTarget,busy,tab,search]);
  const dirty=Object.values(drafts).some(d=>d.dirty);
  const ordered=Object.values(drafts).reduce((sum,d)=>sum+Object.values(d.entries).filter(e=>Number(e.quantity?.replace(",","."))>0).length,0);
  useEffect(()=>{
@@ -32,19 +52,25 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders}:{
   setDrafts(old=>{const d=old[tab];return {...old,[tab]:{...d,dirty:true,entries:{...d.entries,[row]:{...d.entries[row],[key]:value}}}}});
  }
  async function save(){
-  for(const c of catalogs){
+  // Validate every tab before the first write, so an invalid later tab cannot partially save an order.
+  const pending=catalogs.flatMap(c=>{
    const draft=drafts[c.id];
-   if(!draft.dirty)continue;
+   if(!draft.dirty)return [];
    const input=procurementInput.safeParse({restaurantId,catalogId:c.id,day,version:draft.version,entries:cleanEntries(draft.entries)});
    if(!input.success||!validateEntries(c.rows,input.data.entries)){
     setTab(c.id);setSearch("");throw new ClientApiError(422,"validation_error");
    }
-   const result=await api<{version:number}>("/api/procurement",{body:input.data});
-   setDrafts(old=>({...old,[c.id]:{entries:input.data.entries,version:result.version,dirty:false}}));
+   return [{c,input:input.data}];
+  });
+  for(const {c,input} of pending){
+   const result=await api<{version:number}>("/api/procurement",{body:input});
+   setDrafts(old=>({...old,[c.id]:{entries:input.entries,version:result.version,dirty:false}}));
   }
  }
  async function submit(exportPdf:boolean){
-  setBusy(true);setError("");setMessage("");
+  setError("");setMessage("");
+  if(focusFirstIssue()){setError(t("procurement.fixFields"));return;}
+  setBusy(true);
   try{
    await save();
    setMessage(t("common.saved"));
@@ -56,11 +82,18 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders}:{
    }
   }catch(e){setError(errorText(t,e));}finally{setBusy(false);}
  }
- function field(r:ProcurementRow,key:typeof fields[number]|"customName"){
-  return <input className={inputStyle} value={drafts[tab]?.entries[r.row]?.[key]??""} disabled={busy}
-   aria-label={t(key==="customName"?"common.name":key==="note"?"common.comment":"procurement."+key)+" · "+(r.name||t("procurement.line",{n:r.row}))}
-   inputMode={key==="note"||key==="customName"?"text":"decimal"} maxLength={key==="note"||key==="customName"?1000:15}
-   onChange={e=>update(r.row,key,e.target.value)}/>;
+ function field(r:ProcurementRow,key:typeof fields[number]|"customName",layout:"desktop"|"mobile"){
+  const issue=fieldIssues.get(issueKey(String(r.row),key));
+  const id="procurement-"+tab+"-"+r.row+"-"+key+"-"+layout+"-error";
+  return <span className="block">
+   <input className={inputStyle+(issue?" !border-red-600 !bg-red-50 ring-1 ring-red-600":"")} value={drafts[tab]?.entries[r.row]?.[key]??""} disabled={busy}
+    aria-label={t(key==="customName"?"common.name":key==="note"?"common.comment":"procurement."+key)+" · "+(r.name||t("procurement.line",{n:r.row}))}
+    aria-invalid={issue?true:undefined} aria-describedby={issue?id:undefined}
+    data-procurement-field={key} data-procurement-row={r.row} data-procurement-catalog={tab}
+    inputMode={key==="note"||key==="customName"?"text":"decimal"} maxLength={key==="note"||key==="customName"?1000:15}
+    onChange={e=>update(r.row,key,e.target.value)}/>
+   {issue&&<span id={id} className="mt-1 block break-words text-xs font-medium text-red-700">{t("procurement."+issue.reason)}</span>}
+  </span>;
  }
  const label=(key:typeof fields[number])=>t(key==="note"?"common.comment":"procurement."+key);
  return <div className="space-y-4">
@@ -71,24 +104,26 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders}:{
   </form>
   {!catalogs.length?<p className="rounded-xl bg-white p-4 text-sm">{t("procurement.noCatalog")}</p>:<>
    <p className="text-sm text-muted">{t("procurement.instructions")}</p>
-   <div className="flex flex-wrap gap-2">{catalogs.map(c=><button key={c.id} type="button" onClick={()=>{setTab(c.id);setSearch("");}} className={buttonStyle+" "+(tab===c.id?"bg-graphite! text-white":"")}>{c.title}{drafts[c.id]?.dirty?" •":""}</button>)}</div>
+   <div className="flex flex-wrap gap-2">{catalogs.map(c=><button key={c.id} type="button" onClick={()=>{setTab(c.id);setSearch("");}} className={buttonStyle+" "+(tab===c.id?"bg-graphite! text-white":"")+(issuesByTab[c.id]?.length?" !border-red-600 ring-1 ring-red-600":"")}>{c.title}{drafts[c.id]?.dirty?" •":""}{issuesByTab[c.id]?.length?<span className={"ml-1 rounded-full px-1.5 py-0.5 text-xs "+(tab===c.id?"bg-white text-red-700":"bg-red-50 text-red-700")}>! {issuesByTab[c.id].length}</span>:null}</button>)}</div>
    <div className="flex flex-wrap items-center gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("common.search")} className="min-w-40 flex-1 rounded-xl border border-line bg-white p-3 text-sm"/><span className="text-sm text-muted">{t("procurement.quantityCount",{n:ordered})}</span></div>
+   {issueCount>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800"><span>{t("procurement.errorCount",{n:issueCount})}</span><button type="button" onClick={focusFirstIssue} disabled={busy} className="rounded-lg border border-red-400 px-3 py-2 font-medium">{t("procurement.firstError")}</button></div>}
+   {currentIssues.some(issue=>issue.field===null||issue.reason==="unexpectedName")&&<p role="alert" className="text-sm text-red-700">{t("procurement.unknownRow")}</p>}
    <div className="hidden overflow-x-auto rounded-xl border border-line bg-white lg:block"><table className="w-full min-w-[1080px] border-collapse text-sm">
     <thead><tr className="bg-canvas text-left">{["procurement.supplier","common.name","procurement.weight","procurement.kg","procurement.unit",...fields.map(k=>k==="note"?"common.comment":"procurement."+k)].map((key,i)=><th key={key} className="border-b border-line p-2">{i===1?<>{t(key)} / Profit</>:t(key)}</th>)}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.row} className="border-b border-line last:border-0">
-     <td className="p-2">{r.supplier||"—"}</td><td className="min-w-48 p-2">{r.name||field(r,"customName")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div></td>
+     <td className="p-2">{r.supplier||"—"}</td><td className="min-w-48 p-2">{r.name.trim()||field(r,"customName","desktop")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div></td>
      <td className="p-2">{r.averageWeight||"—"}</td><td className="p-2">{r.kg||"—"}</td><td className="p-2">{r.unit||"—"}</td>
-     {fields.map(k=><td key={k} className={k==="note"?"min-w-32 p-1":"w-24 p-1"}>{field(r,k)}</td>)}
+     {fields.map(k=><td key={k} className={k==="note"?"min-w-32 p-1":"w-24 p-1"}>{field(r,k,"desktop")}</td>)}
     </tr>)}</tbody></table></div>
    <div className="space-y-2 lg:hidden">{rows.map(r=><div key={r.row} className="rounded-xl border border-line bg-white p-3">
      <div className="text-xs text-muted">{r.supplier||"—"} · {r.profitCode||t("procurement.missing")}</div>
-     <div className="my-1 font-medium">{r.name||field(r,"customName")}</div>
+     <div className="my-1 font-medium">{r.name.trim()||field(r,"customName","mobile")}</div>
      <p className="text-xs text-muted">{t("procurement.weight")}: {r.averageWeight||"—"} · {t("procurement.kg")}: {r.kg||"—"} · {t("procurement.unit")}: {r.unit||"—"}</p>
-     <div className="mt-2 grid grid-cols-3 gap-2">{fields.map(k=><label key={k} className={"text-xs text-muted "+(k==="note"?"col-span-3":"")}>{label(k)}{field(r,k)}</label>)}</div>
+     <div className="mt-2 grid grid-cols-3 gap-2">{fields.map(k=><label key={k} className={"text-xs text-muted "+(k==="note"?"col-span-3":"")}>{label(k)}{field(r,k,"mobile")}</label>)}</div>
    </div>)}</div>
    <div className="sticky bottom-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 lg:bottom-2">
     <button disabled={!dirty||busy} onClick={()=>submit(false)} className={buttonStyle}>{busy?t("common.saving"):t("procurement.saveAll")}</button>
-    <button disabled={!ordered||busy} onClick={()=>submit(true)} className="rounded-xl bg-graphite px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{t("procurement.export")}</button>
+    <button disabled={(!ordered&&!issueCount)||busy} onClick={()=>submit(true)} className="rounded-xl bg-graphite px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{t("procurement.export")}</button>
     {error?<span role="alert" className="text-sm text-red-700">{error}</span>:message?<span role="status" className="text-sm text-green-700">{message}</span>:dirty?<span className="text-xs text-muted">{t("procurement.dirty")}</span>:null}
    </div>
   </>}

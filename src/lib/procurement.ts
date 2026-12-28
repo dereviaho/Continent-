@@ -22,12 +22,38 @@ export function cleanEntries(entries:Entries):Entries {
   return Object.keys(values).length?[[id,values]]:[];
  }));
 }
-export function validateEntries(rows:ProcurementRow[],entries:Entries) {
- const map=new Map(rows.map(r=>[String(r.row),r]));
- return Object.entries(entries).every(([id,e])=>{
-  const row=map.get(id);
-  return row&&(!row.name||!e.customName)&&(!(Number(e.quantity)>0)||!!(row.name.trim()||e.customName?.trim()));
- });
+export type ProcurementIssue = {
+  row: string; field: keyof Entry | null;
+  reason: "invalidNumber" | "tooLong" | "requiredName" | "unexpectedName" | "unknownRow";
+};
+
+/** The form uses the same decimal schema and row rules as the save API.
+ * Empty optional values remain valid, including untouched catalog placeholders.
+ */
+export function procurementEntryIssues(rows:ProcurementRow[], entries:Entries):ProcurementIssue[] {
+  const map=new Map(rows.map(r=>[String(r.row),r]));
+  const issues:ProcurementIssue[]=[];
+  for(const [id,e] of Object.entries(entries)){
+    const row=map.get(id);
+    if(!row){issues.push({row:id,field:null,reason:"unknownRow"});continue;}
+    for(const field of ["quantity","balance","consumption"] as const){
+      const value=e[field]?.trim();
+      if(value&&!decimal.safeParse(value).success)issues.push({row:id,field,reason:"invalidNumber"});
+    }
+    for(const field of ["note","customName"] as const){
+      if((e[field]?.trim().length??0)>1000)issues.push({row:id,field,reason:"tooLong"});
+    }
+    const custom=e.customName?.trim();
+    if(row.name.trim()&&custom)issues.push({row:id,field:"customName",reason:"unexpectedName"});
+    const quantity=decimal.safeParse(e.quantity?.trim()??"");
+    if(quantity.success&&Number(quantity.data)>0&&!row.name.trim()&&!custom){
+      issues.push({row:id,field:"customName",reason:"requiredName"});
+    }
+  }
+  return issues;
+}
+export function validateEntries(rows: ProcurementRow[], entries: Entries) {
+  return procurementEntryIssues(rows,entries).length===0;
 }
 export interface OrderedRow extends ProcurementRow { quantity:string; note:string; category:string }
 export function groupProcurement(catalogs:ProcurementCatalog[],orders:ProcurementOrder[]) {
