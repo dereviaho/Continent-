@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { hrPathAllowed, isHrOnly, collectionPathAllowed, isCollectionOnly } from "@/lib/hr-scope";
+import { hrPathAllowed, isHrOnly, collectionPathAllowed, isCollectionOnly, isMarketOnly, marketPathAllowed } from "@/lib/hr-scope";
 
 const PUBLIC_PATHS = ["/login", "/hr-activate", "/api/hr-activate", "/setup", "/offline", "/api/auth/login", "/api/locale", "/api/telegram/webhook", "/api/setup", "/api/health", "/api/profit-sync/cron"];
 
@@ -32,11 +32,12 @@ export async function middleware(request: NextRequest) {
   // Перевірка JWT на сервері Supabase (не лише локальне декодування cookie)
   const { data: { user } } = await supabase.auth.getUser();
 
+  const marketOnly=user&&isMarketOnly(user.app_metadata);
   const collectionOnly = user && isCollectionOnly(user.app_metadata);
-  if (user && ((collectionOnly && !collectionPathAllowed(path)) || (isHrOnly(user.app_metadata) && !hrPathAllowed(path)))) {
+  if (user && ((marketOnly&&!marketPathAllowed(path)) || (collectionOnly && !collectionPathAllowed(path)) || (isHrOnly(user.app_metadata) && !hrPathAllowed(path)))) {
     const restricted = path.startsWith("/api/")
       ? NextResponse.json({ error: "forbidden" }, { status: 403 })
-      : NextResponse.redirect(new URL(collectionOnly ? "/collection" : "/documentation", request.url));
+      : NextResponse.redirect(new URL(marketOnly?"/market-procurement":collectionOnly ? "/collection" : "/documentation", request.url));
     for (const c of response.cookies.getAll()) restricted.cookies.set(c);
     restricted.headers.set("Cache-Control", "private, no-store");
     return restricted;

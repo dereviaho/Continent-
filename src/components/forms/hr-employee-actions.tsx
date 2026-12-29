@@ -22,6 +22,7 @@ const messages = {
     enableNote: "Only Documentation access will be restored.", newPassword: "New password", copy: "Copy", copied: "Copied",
     personal: "Share the password with the employee privately.", error: "Unable to complete the action. Refresh and check the access status." },
 } as const;
+const marketNotes={uk:{disableNote:"Доступ до закупівель ринку буде вимкнено. Покупки залишаться.",enableNote:"Відновиться лише доступ до Л-закупівель."},ru:{disableNote:"Доступ к закупкам рынка будет закрыт. Покупки сохранятся.",enableNote:"Восстановится только доступ к Л-закупкам."},en:{disableNote:"Market purchase access will be disabled; records remain.",enableNote:"Only market purchasing access will be restored."}} as const;
 const collectionNotes = {
   uk: { disableNote: "Доступ до інкасації буде вимкнено. Обліковий запис та звіти залишаться.", enableNote: "Доступ буде відновлено тільки до інкасації." },
   ru: { disableNote: "Доступ к инкассации будет закрыт. Учётная запись и отчёты останутся.", enableNote: "Доступ восстановится только к инкассации." },
@@ -31,8 +32,8 @@ type Action = "reset" | "disable" | "enable";
 const button = "rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium hover:bg-canvas disabled:opacity-50";
 const primary = "rounded-lg bg-graphite px-3 py-2 text-sm font-medium text-white disabled:opacity-50";
 
-export function HrEmployeeActions({ id, name, enabled, canReset, locale, scope="documentation" }: { id: string; name: string; enabled: boolean; canReset: boolean; locale: Locale; scope?: "documentation" | "collection" }) {
-  const t = { ...(messages[locale] ?? messages.uk), ...(scope === "collection" ? collectionNotes[locale] ?? collectionNotes.uk : {}) };
+export function HrEmployeeActions({ id, name, enabled, canReset, locale, scope="documentation" }: { id: string; name: string; enabled: boolean; canReset: boolean; locale: Locale; scope?: "documentation" | "collection" | "market" }) {
+  const t = { ...(messages[locale] ?? messages.uk), ...(scope === "collection" ? collectionNotes[locale] ?? collectionNotes.uk : scope==="market"?marketNotes[locale]??marketNotes.uk:{}) };
   const router = useRouter();
   const [action, setAction] = useState<Action | null>(null);
   const [password, setPassword] = useState("");

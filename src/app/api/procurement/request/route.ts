@@ -15,6 +15,7 @@ export const POST=apiRoute({capability:"manageProcurement"},async(req,{session})
  if(restaurant.error)dbError(restaurant.error);if(!restaurant.data)throw new ApiError(404,"not_found");
  const {data,error}=await db.from("procurement_requests").insert({organization_id:session.organizationId,restaurant_id:body.restaurantId,order_date:body.day,versions:body.versions}).select("order_date,ordered_at,ordered_by,lines").single();
  if(error?.code==="23505")throw new ApiError(409,"procurement_already_ordered");
+ if(error?.message.includes("procurement_method_required"))throw new ApiError(422,"procurement_method_required");
  if(error?.message.includes("procurement_empty"))throw new ApiError(422,"procurement_empty");
  if(error)dbError(error);
  return data;

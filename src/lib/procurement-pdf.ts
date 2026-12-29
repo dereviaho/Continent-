@@ -1,7 +1,7 @@
 import PdfPrinter from "pdfmake";
 import fonts from "pdfmake/build/vfs_fonts.js";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
-import type { ProcurementGroup } from "./procurement";
+import {splitProcurementByMethod,type ProcurementGroup} from "./procurement";
 import { procurementTotal } from "./procurement-prices";
 
 export async function procurementPdf(restaurant:string,day:string,groups:ProcurementGroup[],all=false):Promise<Buffer>{
@@ -15,7 +15,11 @@ export async function procurementPdf(restaurant:string,day:string,groups:Procure
   {text:restaurant+" · "+day.split("-").reverse().join(".")+" · "+count+" поз.",color:"#515b66",margin:[0,0,0,8]},
   {text:"Ціни з останньої підтвердженої закупівлі у цього постачальника в цьому ресторані. Суми орієнтовні; без відомої ціни позиції не входять до підсумку.",fontSize:9,color:"#515b66",margin:[0,0,0,10]}
  ];
- for(const group of groups){
+ const sections=splitProcurementByMethod(groups);
+ for(const [index,section] of sections.entries()){
+  content.push({text:section.title,bold:true,fontSize:15,color:"#1d3446",margin:[0,6,0,7],...(index>0?{pageBreak:"before" as const}:{})});
+  if(index>0)content.push({text:restaurant+" · "+day.split("-").reverse().join("."),color:"#515b66",margin:[0,0,0,6]});
+ for(const group of section.groups){
   content.push({text:group.supplier+(group.legalType?" · "+(group.legalType==="fop"?"ФОП":"ТОВ"):"")+(group.edrpou?" · "+group.edrpou:"")+" · "+group.items.length+" поз.",bold:true,fontSize:12,margin:[0,10,0,5],headlineLevel:1});
   const headers=[...(all?["Ресторан"]:[]),"Код Profit","Назва","К-сть","Од.","Ціна / дата","Сума","Коментар"];
   content.push({
@@ -25,6 +29,8 @@ export async function procurementPdf(restaurant:string,day:string,groups:Procure
    ]},layout:"lightHorizontalLines",margin:[0,0,0,4]
   });
   content.push({text:"Разом постачальник: "+summary([group]),bold:true,alignment:"right",margin:[0,0,0,8]});
+ }
+  content.push({text:"Разом за способом: "+summary(section.groups),fontSize:12,bold:true,alignment:"right",margin:[0,10,0,4]});
  }
  content.push({text:"Всього: "+summary(groups),fontSize:15,bold:true,alignment:"right",margin:[0,12,0,0]});
  const definition:TDocumentDefinitions={pageSize:"A4",pageOrientation:all?"landscape":"portrait",pageMargins:[28,30,28,32],defaultStyle:{font:"Roboto",fontSize:9},content,

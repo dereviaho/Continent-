@@ -41,3 +41,22 @@ it("reports exactly the bad cells for decimal format and missing product names, 
  ]);
  expect(procurementEntryIssues(rows,{9:{quantity:"1"}})).toEqual([{row:"9",field:null,reason:"unknownRow"}]);
 });
+
+it("separates online, cash, mixed and unmarked purchase routes without duplicating lines or losing supplier details",async()=>{
+ const {splitProcurementByMethod}=await import("@/lib/procurement");
+ const {procurementTotal,consolidateProcurement}=await import("@/lib/procurement-prices");
+ const group={supplier:"A",supplierId:"supplier-a",legalType:"fop" as const,edrpou:"12345678",items:[
+  {...row,kg:"м",name:"М'ясо",quantity:"2",note:"",category:"М'ясо",restaurant:"Happy",estimatedTotal:"12.50"},
+  {...row,kg:"Л",name:"Овочі",quantity:"3",note:"",category:"Овочі",restaurant:"Happy",estimatedTotal:"20.00"},
+  {...row,kg:" М / Л ",name:"Олія",quantity:"1",note:"",category:"Інше",restaurant:"Kin Kao",estimatedTotal:"5.00"},
+  {...row,kg:"",name:"Новий товар",quantity:"1",note:"",category:"Інше",restaurant:"Kin Kao"},
+ ]};
+ const groups=consolidateProcurement([[group]]);
+ const sections=splitProcurementByMethod(groups);
+ expect(sections.map(x=>x.key)).toEqual(["online","cash","either","unknown"]);
+ expect(sections.map(x=>x.groups[0].items[0].name)).toEqual(["М'ясо","Овочі","Олія","Новий товар"]);
+ expect(sections.every(x=>x.groups[0].supplierId==="supplier-a"&&x.groups[0].edrpou==="12345678")).toBe(true);
+ expect(procurementTotal(sections.flatMap(x=>x.groups))).toEqual(procurementTotal(groups));
+ const pdf=await procurementPdf("Всі ресторани","2026-12-29",groups,true);
+ expect(pdf.subarray(0,5).toString()).toBe("%PDF-");
+});

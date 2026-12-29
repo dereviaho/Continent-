@@ -12,3 +12,7 @@ const signedInPaths = new Set(["/collection", "/api/collection", "/api/collectio
 export function hrPathAllowed(path: string) {
   return signedInPaths.has(path);
 }
+
+export function isMarketOnly(metadata?: Record<string,unknown>|null){return metadata?.cc_scope==="market_only";}
+const marketPaths=new Set(["/market-procurement","/api/market-procurement","/login","/api/auth/login","/api/auth/logout","/api/locale"]);
+export function marketPathAllowed(path:string){return marketPaths.has(path);}

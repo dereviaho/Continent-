@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getProcurementAccess } from "@/lib/procurement-access";
 import { requireCapability } from "@/lib/auth";
@@ -43,7 +44,7 @@ export default async function ProcurementPage({searchParams}:{searchParams:Promi
    try{analysis=analyzeProcurementSuppliers(listings,suppliers,await loadProcurementObservations(db,session.organizationId,chosen.id,day));}catch{historyError=true;}
   }
  }
- return <div className="space-y-4"><PageHeader title={t("nav.procurement")} subtitle={chosen?.name}/>
+ return <div className="space-y-4"><PageHeader title={t("nav.procurement")} subtitle={chosen?.name} actions={session.role!=="restaurant_admin"?<Link href={"/market-procurement?day="+day} className="rounded-xl bg-graphite px-3 py-2 text-sm text-white">Л — закупівля за готівку</Link>:undefined}/>
  {chosen?<ProcurementForm key={chosen.id+day} restaurants={restaurants} restaurantId={chosen.id} day={day} catalogs={listings} request={request} progress={progress} receiptError={receiptError} canMarkOrdered={canMarkOrdered} canExportAll={session.role!=="restaurant_admin"} suppliers={suppliers} analysis={analysis} supplierError={supplierError} historyError={historyError} orders={(orders.data??[]) as ProcurementOrder[]}/>:<p>{t("common.noData")}</p>}
  </div>;
 }
