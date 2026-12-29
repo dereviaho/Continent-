@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const [collection,procurement]=await Promise.all([getCollectionAccess(),getProcurementAccess()]);
+  if (session.role === "collection_editor") return <HrShell collection={collection.view} collectionOnly>{children}</HrShell>;
   if (session.role === "hr_editor") return <HrShell collection={collection.view}>{children}</HrShell>;
   const supabase = await createClient();
   const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.id).is("read_at", null);

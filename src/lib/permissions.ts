@@ -1,5 +1,5 @@
 /** Матриця прав. Використовується і на сервері (перевірки API), і в інтерфейсі (меню). */
-export type Role = "owner" | "accountant" | "restaurant_admin" | "hr_editor";
+export type Role = "owner" | "accountant" | "restaurant_admin" | "hr_editor" | "collection_editor";
 export const ROLES: Role[] = ["owner", "accountant", "restaurant_admin"];
 
 const ALL: Role[] = ["owner", "accountant", "restaurant_admin"];
@@ -18,11 +18,11 @@ export const CAPABILITIES = {
   manageCategories: ORG_WIDE,
   managePayments: ORG_WIDE,
   viewFinance: ORG_WIDE,
-  manageCollection: [...ALL, "hr_editor"],
+  manageCollection: [...ALL, "hr_editor", "collection_editor"],
   manageProcurement: ALL,
   viewAnalytics: ORG_WIDE,
   exportData: ORG_WIDE,
-  exportCollection: [...ORG_WIDE, "hr_editor"],
+  exportCollection: [...ORG_WIDE, "hr_editor", "collection_editor"],
   editConfirmedInvoices: ORG_WIDE,
   deleteInvoices: ORG_WIDE,
   viewPrices: ALL,
@@ -59,5 +59,5 @@ export const NAV: { key: NavKey; href: string; capability: Capability | null; mo
 ];
 
 export function navForRole(role: Role) {
-  return NAV.filter((n) => role === "hr_editor" ? n.key === "documentation" : n.capability === null || can(role, n.capability));
+  return NAV.filter((n) => role === "collection_editor" ? n.key === "collection" : role === "hr_editor" ? n.key === "documentation" : n.capability === null || can(role, n.capability));
 }

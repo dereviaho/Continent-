@@ -9,7 +9,7 @@ export const POST = apiRoute({ capability: "manageCollection", rateLimit: { limi
   const body = await parseJson(req, collectionSchema);
   if (session.role === "restaurant_admin" && !session.restaurantIds.includes(body.restaurantId)) throw new ApiError(403, "forbidden");
   const db = await createClient();
-  const { data: restaurant, error: readError } = await (session.role === "hr_editor" ? createAdminClient() : db).from("restaurants").select("id,name").eq("organization_id", session.organizationId)
+  const { data: restaurant, error: readError } = await ((session.role === "hr_editor" || session.role === "collection_editor") ? createAdminClient() : db).from("restaurants").select("id,name").eq("organization_id", session.organizationId)
     .eq("id", body.restaurantId).eq("is_archived", false).maybeSingle();
   if (readError) dbError(readError);
   if (!restaurant) throw new ApiError(404, "not_found");

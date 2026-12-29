@@ -26,6 +26,7 @@ export function apiRoute<P = Record<string, string>>(
       if (req.method !== "GET" && req.method !== "HEAD") assertSameOrigin(req);
       const session = await getSession();
       if (!session) throw new ApiError(401, "unauthorized");
+      if (session.role === "collection_editor" && opts.capability !== "manageCollection" && opts.capability !== "exportCollection") throw new ApiError(403, "forbidden");
       if (session.role === "hr_editor" && opts.capability !== "viewHrPreview" && opts.capability !== "manageCollection" && opts.capability !== "exportCollection") throw new ApiError(403, "forbidden");
       if (opts.capability && !can(session.role, opts.capability)) throw new ApiError(403, "forbidden");
       if (opts.rateLimit) {
