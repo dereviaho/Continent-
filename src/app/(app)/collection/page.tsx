@@ -11,6 +11,7 @@ import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
+import {BanquetReminders,type BanquetReminder} from "@/components/collection/banquet-reminders";
 import { CollectionForm } from "@/components/collection/collection-form";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const directory=await ((session.role==="hr_editor"||session.role==="collection_editor")?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(directory.error)return <p role="alert">{t("collection.loadError")}</p>;
   const restaurants=(directory.data??[]).filter(r=>session.role!=="restaurant_admin"||session.restaurantIds.includes(r.id));
+  const reminders=session.role==="hr_editor"?await db.from("collection_banquet_reminders").select("id,restaurant_id,report_date,banquet_date,amount,note").eq("organization_id",session.organizationId).eq("recipient_id",session.id).is("cancelled_at",null).is("read_at",null).order("banquet_date",{ascending:false}).limit(100):{data:[]};
   const chosen=params.restaurant?restaurants.find(r=>r.id===params.restaurant):restaurants.length===1?restaurants[0]:undefined;
   if(params.restaurant&&!chosen)notFound();
   const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
@@ -37,6 +39,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const reportDownload=(restaurant?:string,all=false)=><a href={exportHref("pdf",restaurant)} download className={buttonVariants({variant:"default"})}>{t(all?"collection.downloadAllReports":"collection.downloadReport")} · PDF</a>;
   return <div className="space-y-4">
     <PageHeader title={t("nav.collection")} />
+    <BanquetReminders reminders={(reminders.data??[]) as BanquetReminder[]} names={Object.fromEntries(restaurants.map(r=>[r.id,r.name]))} today={kyivDay()}/>
     <form className="flex flex-wrap items-end gap-2" action="/collection" method="get">
       <label className="block text-xs text-muted">{t("common.date")}<input type="date" name="day" defaultValue={day} required className="mt-1 block h-10 rounded-xl border border-line bg-white px-3 text-sm" /></label>
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
