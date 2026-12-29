@@ -8,7 +8,7 @@ const collectionPaths = new Set(["/collection", "/api/collection", "/api/collect
 export function collectionPathAllowed(path: string) {
   return collectionPaths.has(path);
 }
-const signedInPaths = new Set(["/collection", "/api/collection", "/api/collection/export", "/documentation", "/api/documentation", "/login", "/api/auth/login", "/api/auth/logout", "/api/locale"]);
+const signedInPaths = new Set(["/api/collection/banquet-reminders","/collection", "/api/collection", "/api/collection/export", "/documentation", "/api/documentation", "/login", "/api/auth/login", "/api/auth/logout", "/api/locale"]);
 export function hrPathAllowed(path: string) {
   return signedInPaths.has(path);
 }

@@ -13,7 +13,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if(session.role==="market_buyer")return <HrShell>{children}</HrShell>;
   const [collection,procurement]=await Promise.all([getCollectionAccess(),getProcurementAccess()]);
   if (session.role === "collection_editor") return <HrShell collection={collection.view} collectionOnly>{children}</HrShell>;
-  if (session.role === "hr_editor") return <HrShell collection={collection.view}>{children}</HrShell>;
+  if (session.role === "hr_editor"){
+    const db=await createClient();
+    const {count}=collection.view?await db.from("collection_banquet_reminders").select("id",{count:"exact",head:true}).eq("organization_id",session.organizationId).eq("recipient_id",session.id).is("cancelled_at",null).is("read_at",null):{count:0};
+    return <HrShell collection={collection.view} banquetUnread={count??0}>{children}</HrShell>;
+  }
   const supabase = await createClient();
   const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.id).is("read_at", null);
   return (

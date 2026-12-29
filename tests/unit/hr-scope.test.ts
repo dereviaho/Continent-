@@ -17,6 +17,9 @@ describe("Documentation-only identity", () => {
     expect(hrPathAllowed("/collection")).toBe(true);
     expect(hrPathAllowed("/api/collection")).toBe(true);
     expect(hrPathAllowed("/api/collection/export")).toBe(true);
+    expect(hrPathAllowed("/api/collection/banquet-reminders")).toBe(true);
+    expect(hrPathAllowed("/api/collection/banquet-reminders/else")).toBe(false);
+    expect(collectionPathAllowed("/api/collection/banquet-reminders")).toBe(false);
     expect(hrPathAllowed("/api/documentation")).toBe(true);
     for (const path of ["/", "/invoices", "/api/invoices", "/api/export/invoice-workbook", "/documentation/other", "/api/documentation-else", "/settings"]) {
       expect(hrPathAllowed(path)).toBe(false);
