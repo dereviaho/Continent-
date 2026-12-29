@@ -21,11 +21,12 @@ export async function procurementPdf(restaurant:string,day:string,groups:Procure
   if(index>0)content.push({text:restaurant+" · "+day.split("-").reverse().join("."),color:"#515b66",margin:[0,0,0,6]});
  for(const group of section.groups){
   content.push({text:group.supplier+(group.legalType?" · "+(group.legalType==="fop"?"ФОП":"ТОВ"):"")+(group.edrpou?" · "+group.edrpou:"")+" · "+group.items.length+" поз.",bold:true,fontSize:12,margin:[0,10,0,5],headlineLevel:1});
-  const headers=[...(all?["Ресторан"]:[]),"Код Profit","Назва","К-сть","Од.","Ціна / дата","Сума","Коментар"];
+  const marker=section.key==="online"?"М":section.key==="cash"?"Л":section.key==="either"?"М/Л":"—";
+  const headers=[...(all?["Ресторан"]:[]),"М/Л","Код Profit","Назва","К-сть","Од.","Ціна / дата","Сума","Коментар"];
   content.push({
-   table:{headerRows:1,widths:[...(all?[90]:[]),56,"*",42,35,78,66,all?105:65],body:[
+   table:{headerRows:1,widths:[...(all?[90]:[]),23,56,"*",42,35,78,66,all?105:55],body:[
     headers.map(text=>({text,bold:true,fillColor:"#edf0f3"})),
-    ...group.items.map(x=>[...(all?[x.restaurant??"—"]:[]),x.profitCode||"—",x.name,x.quantity.replace(".",","),x.unit||"—",x.lastPrice===undefined?"Немає ціни":x.lastPrice.replace(".",",")+"\n"+(x.lastPriceDate??""),x.estimatedTotal===undefined?"—":x.estimatedTotal.replace(".",","),x.note||""])
+    ...group.items.map(x=>[...(all?[x.restaurant??"—"]:[]),marker,x.profitCode||"—",x.name,x.quantity.replace(".",","),x.unit||"—",x.lastPrice===undefined?"Немає ціни":x.lastPrice.replace(".",",")+"\n"+(x.lastPriceDate??""),x.estimatedTotal===undefined?"—":x.estimatedTotal.replace(".",","),x.note||""])
    ]},layout:"lightHorizontalLines",margin:[0,0,0,4]
   });
   content.push({text:"Разом постачальник: "+summary([group]),bold:true,alignment:"right",margin:[0,0,0,8]});
