@@ -10,6 +10,7 @@ export const COLLECTION_ROWS = [
   { key: "turnover_subtotal", label: "Всього", kind: "subtotal", accessibleLabel: "Всього після обслуговування" },
   { key: "card_tov", label: "К/к ТОВ" },
   { key: "card_fop", label: "К/к ФОП" },
+  { key: "vlad_office", label: "Влад офіс" },
   { key: "mono_tov", label: "Моно ТОВ" },
   { key: "mono_fop", label: "Моно ФОП" },
   { key: "bank_tov", label: "Б/н ТОВ" },
@@ -83,6 +84,7 @@ const NO_HOOKAH = new Set(["kinkao","кінкао","кинкао","kolybahause",
 const nameKey = (name: string) => name.toLocaleLowerCase("uk").replace(/[^\p{L}\p{N}]/gu,"");
 const limitedRows = new Set<string>(["minibar", "hotel", "house_rent", "sauna", "nanny"]);
 export function collectionRowAppliesTo(key: string, restaurantName: string) {
+  if (key==="vlad_office") return ["їдальня1","їдальняномер1","столовая1","столоваяномер1"].includes(nameKey(restaurantName));
   if (limitedRows.has(key) && LIMITED_RESTAURANTS.has(nameKey(restaurantName))) return false;
   if (key === "hookah" && NO_HOOKAH.has(nameKey(restaurantName))) return false;
   return true;
