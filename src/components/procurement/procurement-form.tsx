@@ -119,9 +119,9 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
  function methodField(r:ProcurementRow){
   const marker=procurementMethod(r.kg),choice=drafts[tab]?.entries[r.row]?.purchaseMethod;
   const method=effectivePurchaseMethod(r.kg,choice);
-  if(marker==="online"||marker==="cash"||locked)return <span>{method==="online"?"М":method==="cash"?"Л":r.kg||"—"}</span>;
+  if(locked||(!canMarkOrdered&&(marker==="online"||marker==="cash")))return <span>{method==="online"?"М":method==="cash"?"Л":r.kg||"—"}</span>;
   return <select aria-label={"Спосіб закупівлі · "+r.name} value={choice??""} disabled={busy||locked} className={inputStyle} onChange={e=>update(r.row,"purchaseMethod",e.target.value)}>
-   <option value="">{marker==="either"?"М/Л — обрати":"Обрати М/Л"}</option><option value="online">М — онлайн</option><option value="cash">Л — готівка</option>
+   <option value="">{marker==="online"?"М — за шаблоном":marker==="cash"?"Л — за шаблоном":marker==="either"?"М/Л — обрати":"Обрати М/Л"}</option><option value="online">М — онлайн</option><option value="cash">Л — готівка</option>
   </select>;
  }
  function progressFor(r:ProcurementRow){return progress[receiptLineKey(tab,r.row)];}

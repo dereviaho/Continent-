@@ -19,7 +19,8 @@ describe("market purchases",()=>{
   expect(priorMarketPrice(line,h,"2026-12-29")?.unit_price).toBe(30);
  });
  it("only explicitly resolved ambiguous lines enter the appropriate export",()=>{
-  expect(effectivePurchaseMethod("м","cash")).toBe("online");
+  expect(effectivePurchaseMethod("м","cash")).toBe("cash");
+  expect(effectivePurchaseMethod("м",undefined)).toBe("online");
   const catalogs=[{id,position:1,title:"Овочі",rows:[{row:1,name:"Картопля",profitCode:"123",supplier:"Ринок",unit:"кг",averageWeight:"",kg:"м/л"}]}];
   const result=groupProcurement(catalogs,[{catalog_id:id,version:1,entries:{1:{quantity:"5",purchaseMethod:"cash"}}}]);
   expect(splitProcurementByMethod(result)[0].key).toBe("cash");

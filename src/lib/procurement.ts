@@ -103,7 +103,7 @@ export function procurementMethod(marker:string|undefined):ProcurementMethod {
 }
 export function effectivePurchaseMethod(marker:string|undefined,choice?:string):ProcurementMethod {
  const method=procurementMethod(marker);
- return method==="online"||method==="cash"?method:choice==="online"||choice==="cash"?choice:method;
+ return choice==="online"||choice==="cash"?choice:method;
 }
 export function splitProcurementByMethod(groups:ProcurementGroup[]){
  return procurementMethods.map(method=>({...method,groups:groups.flatMap(group=>{
