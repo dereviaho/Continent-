@@ -7,6 +7,6 @@ export default async function MarketPage({searchParams}:{searchParams:Promise<{d
  const session=await requireCapability("manageMarketPurchases");
  if(!await marketAllowed(session))redirect("/?denied=1");
  const q=await searchParams,day=q.day&&validInvoiceExportDay(q.day)?q.day:kyivDay();
- const rows=await loadMarketRows(session,day);
- return <MarketForm key={day} day={day} rows={rows} supervisor={session.role!=="market_buyer"}/>;
+ const {rows,restaurants}=await loadMarketRows(session,day);
+ return <MarketForm key={day} day={day} rows={rows} restaurants={restaurants} supervisor={session.role!=="market_buyer"}/>;
 }

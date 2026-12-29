@@ -36,3 +36,18 @@ describe("market purchases",()=>{
   expect(navForRole("market_buyer")).toEqual([]);
  });
 });
+
+it("consolidates restaurant quantities only for the same product and ordered unit",async()=>{
+ const {groupMarketRows,marketUnits,marketGroupPrice}=await import("@/lib/market-procurement");
+ const {marketProcurementPdf}=await import("@/lib/market-procurement-pdf");
+ const base={restaurantId:"a",restaurant:"Happy Grill",orderDate:"2026-12-29",line,actual:null,photoUrl:null,previous:null,previousByUnit:{"кг":{price:"13.77",date:"2026-12-28T12:00:00Z",restaurant:"Kin Kao"}}};
+ const rows=[base,{...base,restaurantId:"b",restaurant:"Kin Kao",line:{...line,quantity:"2.5"}},{...base,restaurantId:"b",line:{...line,unit:"шт",quantity:"3"}}];
+ const g=groupMarketRows(rows);
+ expect(g).toHaveLength(2);
+ const kg=g.find(x=>x.unit==="кг")!;
+ expect(kg.quantities).toEqual({a:"5",b:"2.5"});expect(kg.total).toBe("7.5");
+ expect(marketUnits("кг")).toEqual(["шт","кг","л","банка"]);
+ expect(marketGroupPrice(kg.rows,"кг")?.price).toBe("13.77");expect(marketGroupPrice(kg.rows,"л")).toBeNull();
+ const pdf=await marketProcurementPdf("2026-12-29",rows,[{id:"a",name:"Happy Grill",label:"Хеппі"},{id:"b",name:"Kin Kao",label:"Кін Као"}]);
+ expect(pdf.subarray(0,5).toString()).toBe("%PDF-");
+});

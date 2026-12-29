@@ -30,3 +30,13 @@ describe("procurement estimates",()=>{
   expect(priceProcurement([group],[line("1","2026-12-26",13),bad],"Happy")[0].items[0].lastPrice).toBeUndefined();
  });
 });
+
+it("consolidates purchase network rows by comparable product and source unit, preserving all totals",async()=>{
+ const {networkRows,procurementNetworkPdf}=await import("@/lib/procurement-network-pdf");
+ const entries=[{...item,restaurant:"Happy Grill",quantity:"5",estimatedTotal:"50",lastPrice:"10",purchaseMethod:"cash" as const},{...item,restaurant:"Kin Kao",quantity:"2",estimatedTotal:"22",lastPrice:"11",purchaseMethod:"cash" as const},{...item,restaurant:"Kin Kao",unit:"шт",quantity:"3",purchaseMethod:"cash" as const}];
+ const rows=networkRows(entries);
+ expect(rows).toHaveLength(2);expect(rows.find(r=>r.unit==="кг")?.quantities).toEqual({"Happy Grill":"5","Kin Kao":"2"});
+ expect(rows.find(r=>r.unit==="кг")?.quantity).toBe("7");
+ const pdf=await procurementNetworkPdf("2026-12-29",[{...group,items:entries}],[{id:"1",name:"Kolyba Hause"},{id:"2",name:"Rancho El Gaucho"},{id:"3",name:"Kin Kao"},{id:"4",name:"Happy Grill"},{id:"5",name:"Їдальня №1"}]);
+ expect(pdf.subarray(0,5).toString()).toBe("%PDF-");
+});
