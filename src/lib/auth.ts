@@ -30,7 +30,7 @@ type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 export async function loadProfile(supabase: ServerSupabase, userId: string, authUser?: { email?: string; app_metadata?: Record<string, unknown> }): Promise<{ status: SessionStatus; session: SessionUser | null }> {
   if (isCollectionOnly(authUser?.app_metadata)) {
     const { data: access, error } = await supabase.from("cash_collection_access")
-      .select("organization_id").eq("grantee_id", userId).maybeSingle();
+      .select("organization_id").eq("grantee_id", userId).eq("enabled", true).maybeSingle();
     if (error || !access) return { status: "no_access", session: null };
     const name = authUser?.app_metadata?.cc_display_name;
     return { status: "ok", session: { id: userId, email: authUser?.email ?? "",
