@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { can, CAPABILITIES, navForRole, ROLES, type Capability } from "@/lib/permissions";
-import { hrPathAllowed, isHrOnly } from "@/lib/hr-scope";
+import { hrPathAllowed, isHrOnly, collectionPathAllowed, isCollectionOnly } from "@/lib/hr-scope";
 describe("Documentation-only identity", () => {
   it("has no assignable legacy role, unrelated capabilities or navigation", () => {
     expect(ROLES).not.toContain("hr_editor");
@@ -21,5 +21,19 @@ describe("Documentation-only identity", () => {
     for (const path of ["/", "/invoices", "/api/invoices", "/api/export/invoice-workbook", "/documentation/other", "/api/documentation-else", "/settings"]) {
       expect(hrPathAllowed(path)).toBe(false);
     }
+  });
+});
+
+describe("Collection-only identity", () => {
+  it("only permits collection capabilities and exact paths", () => {
+    expect(ROLES).not.toContain("collection_editor");
+    expect(navForRole("collection_editor").map(item => item.href)).toEqual(["/collection"]);
+    for (const key of Object.keys(CAPABILITIES) as Capability[]) {
+      expect(can("collection_editor", key)).toBe(key === "manageCollection" || key === "exportCollection");
+    }
+    expect(isCollectionOnly({ cc_scope: "collection_only" })).toBe(true);
+    expect(isCollectionOnly({ cc_scope: "hr_only" })).toBe(false);
+    for (const path of ["/collection","/api/collection","/api/collection/export","/login","/api/auth/logout","/hr-activate","/api/hr-activate"]) expect(collectionPathAllowed(path)).toBe(true);
+    for (const path of ["/","/documentation","/api/documentation","/invoices","/api/invoices","/procurement","/api/procurement","/finance","/settings","/api/collection/else"]) expect(collectionPathAllowed(path)).toBe(false);
   });
 });

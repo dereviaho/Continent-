@@ -44,8 +44,8 @@ export default function HrActivate() {
   return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-5">
     <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
       <p className="text-xs font-bold tracking-wider">CONTINENT CONTROL</p>
-      <h1 className="text-2xl font-semibold">Доступ до документації</h1>
-      {success ? <p>Пароль встановлено. <Link className="underline" href="/login?next=%2Fdocumentation">Увійти в Continent Control</Link></p>
+      <h1 className="text-2xl font-semibold">Активація доступу</h1>
+      {success ? <p>Пароль встановлено. <Link className="underline" href="/login">Увійти в Continent Control</Link></p>
         : !ready ? <p>Перевіряємо посилання…</p>
         : !token ? <p>Відкрийте повне посилання для першого входу, яке надав керівник.</p>
         : <form onSubmit={activate} className="space-y-4">

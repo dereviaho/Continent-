@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 
-export function HrShell({ children,collection=false }: { children: React.ReactNode;collection?:boolean }) {
+export function HrShell({ children,collection=false,collectionOnly=false }: { children: React.ReactNode;collection?:boolean;collectionOnly?:boolean }) {
   const { t } = useT();
   const [busy,setBusy] = useState(false);
   async function logout() {
@@ -19,7 +19,7 @@ export function HrShell({ children,collection=false }: { children: React.ReactNo
         <button type="button" disabled={busy} onClick={logout} className="rounded-xl border border-line px-3 py-2 text-sm">{t("common.logout")}</button>
       </div>
     </header>
-    {collection&&<nav className="flex flex-wrap gap-3 border-b border-line bg-white px-4 py-2 text-sm"><Link href="/documentation">{t("nav.documentation")}</Link><Link href="/collection">{t("nav.collection")}</Link></nav>}
+    {collection&&<nav className="flex flex-wrap gap-3 border-b border-line bg-white px-4 py-2 text-sm">{!collectionOnly&&<Link href="/documentation">{t("nav.documentation")}</Link>}<Link href="/collection">{t("nav.collection")}</Link></nav>}
     <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
   </div>;
 }

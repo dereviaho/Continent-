@@ -21,7 +21,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   if(!access.view)redirect(session.role==="hr_editor"?"/documentation":"/?denied=1");
   const [params,{t,locale},db]=await Promise.all([searchParams,getT(),createClient()]);
   const day=params.day&&validInvoiceExportDay(params.day)?params.day:kyivDay();
-  const directory=await (session.role==="hr_editor"?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
+  const directory=await ((session.role==="hr_editor"||session.role==="collection_editor")?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(directory.error)return <p role="alert">{t("collection.loadError")}</p>;
   const restaurants=(directory.data??[]).filter(r=>session.role!=="restaurant_admin"||session.restaurantIds.includes(r.id));
   const chosen=params.restaurant?restaurants.find(r=>r.id===params.restaurant):restaurants.length===1?restaurants[0]:undefined;

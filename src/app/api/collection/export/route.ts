@@ -23,7 +23,7 @@ export const GET=apiRoute({capability:"exportCollection"},async(req,{session})=>
       period&&(!validInvoiceExportDay(from)||!validInvoiceExportDay(to)||from>to) ||
       mode===null&&(!validInvoiceExportDay(day)||search.has("from")||search.has("to"))) throw new ApiError(422,"validation_error");
   const db=await createClient();
-  let q=(session.role==="hr_editor"?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
+  let q=((session.role==="hr_editor"||session.role==="collection_editor")?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(restaurant)q=q.eq("id",restaurant);
   const {data:restaurants,error}=await q;if(error)dbError(error);
   if(!restaurants?.length)throw new ApiError(404,"not_found");
