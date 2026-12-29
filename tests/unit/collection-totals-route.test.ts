@@ -58,7 +58,7 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(sheet.getCell("A5").value).toBe("Всього");
   expect(Array.from({length:12},(_,i)=>sheet.getCell(i+6,1).value)).toEqual(["К/к ТОВ","К/к ФОП","Влад офіс","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ФОП","Нал ТОВ","Б/н Болт","Б/н Глово","Міні бар"]);
   expect(restaurants.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000,9000]);
-  expect(values["Всього"]).toEqual([3720,3720,3620,3620,3620]);
+  expect(values["Всього"]).toEqual([3720,3720,3620,3620,3497]);
   expect(values["Влад офіс"]).toEqual([null,null,null,null,123]);
   expect(values["МОНО ТОВ 2-й зал"]).toBeUndefined();
   expect(values["МОНО ФОП 2-й зал"]).toBeUndefined();
@@ -66,7 +66,7 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(values["Видача грошей ЮБ"]).toBeUndefined();
   expect(values["Госптовари"]).toEqual([20,20,20,20,20]);
   expect(values["Витрати"]).toEqual([999,999,999,999,999]);
-  expect(values["Здано"]).toEqual([2721,2721,2621,2621,2621]);
+  expect(values["Здано"]).toEqual([2721,2721,2621,2621,2498]);
 });
 
 it("exports a daily PDF without persisting historical amounts",async()=>{

@@ -54,7 +54,7 @@ it("gates collection independently of invoice and HR access",()=>{
 });
 
 describe("automatic collection totals",()=>{
- const deductions=["cash_tov","cash_fop","card_tov","card_fop","mono_tov","mono_fop","bank_tov","bank_fop","bolt","glovo","nanny","gardener","freelance_worker","freelance_waiter","music","taxi","purchase","household_purchase","blogger","dj","hookah"];
+ const deductions=["cash_tov","cash_fop","card_tov","card_fop","vlad_office","mono_tov","mono_fop","bank_tov","bank_fop","bolt","glovo","nanny","gardener","freelance_worker","freelance_waiter","music","taxi","purchase","household_purchase","blogger","dj","hookah"];
  const independent=["mono_tov_hall2","mono_fop_hall2","minibar","cork_fee","staff_menu","hotel","house_rent","generator_rent","things","zoo_extra","used_oil","projector_rent","sauna","broken_dishes","expenses","cash_issued_yb"];
  const amounts={turnover:"10 000,55",service:"500.10",...Object.fromEntries(deductions.map(k=>[k,"10"])),...Object.fromEntries(independent.map(k=>[k,"999"])),total:"123"};
  it("subtracts exactly the approved payment and expense rows after service, once",()=>{
@@ -74,7 +74,7 @@ describe("automatic collection totals",()=>{
      expect(result.minibar).toBe("999");
    }
    expect(collectionAmountsWithTotals(amounts,"Rancho El Gaucho").total).toBe("9300.45");
-   expect(collectionAmountsWithTotals(amounts,"Їдальня №1").total).toBe("9290.45");
+   expect(collectionAmountsWithTotals(amounts,"Їдальня №1").total).toBe("9280.45");
  });
  it("accepts newly added amounts in every restaurant without pre-filling anything",()=>{
    const keys=["gardener","freelance_worker","freelance_waiter","purchase","household_purchase"];
@@ -179,4 +179,12 @@ it("shows Влад офіс only in the canteen, next to card payments, and pres
  for(const restaurant of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho"])expect(collectionRowAppliesTo("vlad_office",restaurant)).toBe(false);
  expect(collectionRowsFor(["Happy Grill","Їдальня №1"]).some(r=>r.key==="vlad_office")).toBe(true);
  expect(collectionSchema.parse({...body,amounts:{vlad_office:"100,50"}}).amounts).toEqual({vlad_office:"100.50"});
+});
+
+
+it("deducts Влад офіс once only in the canteen and preserves other restaurant totals",()=>{
+ const input={turnover:"1000",service:"100",card_fop:"50",vlad_office:"123.45",expenses:"10"};
+ expect(collectionAmountsWithTotals(input,"Їдальня №1")).toMatchObject({turnover_subtotal:"900.00",total:"726.55",collected:"716.55",vlad_office:"123.45"});
+ for(const restaurant of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho"])expect(collectionAmountsWithTotals(input,restaurant)).toMatchObject({total:"850.00",collected:"840.00"});
+ expect(collectionAmountsWithTotals({turnover:"1000"},"Їдальня №1").collected).toBe("1000.00");
 });
