@@ -23,7 +23,7 @@ beforeEach(()=>{
   mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"owner",restaurantIds:restaurants.map(r=>r.id)});
   mocks.from.mockImplementation((table:string)=>{
     let selected:string|undefined;
-    const result=()=>table==="restaurants"?restaurants.filter(r=>!selected||r.id===selected):restaurants.map(r=>({restaurant_id:r.id,amounts,note:"",banquet_prepayments:[],version:1,report_date:day}));
+    const result=()=>table==="restaurants"?restaurants.filter(r=>!selected||r.id===selected):restaurants.map(r=>({restaurant_id:r.id,amounts:r.name==="Їдальня №1"?{...amounts,vlad_office:"123"}:amounts,note:"",banquet_prepayments:[],version:1,report_date:day}));
     const q={
       select:()=>q,order:()=>q,in:()=>q,
       eq:(key:string,value:string)=>{if(key==="id")selected=value;return q;},
@@ -56,9 +56,10 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   const values:Record<string,unknown[]>={};
   sheet.eachRow(row=>{const label=row.getCell(1).value;if(typeof label==="string")values[label]=restaurants.map((_,i)=>row.getCell(i+2).value);});
   expect(sheet.getCell("A5").value).toBe("Всього");
-  expect(Array.from({length:11},(_,i)=>sheet.getCell(i+6,1).value)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ФОП","Нал ТОВ","Б/н Болт","Б/н Глово","Міні бар"]);
+  expect(Array.from({length:12},(_,i)=>sheet.getCell(i+6,1).value)).toEqual(["К/к ТОВ","К/к ФОП","Влад офіс","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ФОП","Нал ТОВ","Б/н Болт","Б/н Глово","Міні бар"]);
   expect(restaurants.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000,9000]);
   expect(values["Всього"]).toEqual([3720,3720,3620,3620,3620]);
+  expect(values["Влад офіс"]).toEqual([null,null,null,null,123]);
   expect(values["МОНО ТОВ 2-й зал"]).toBeUndefined();
   expect(values["МОНО ФОП 2-й зал"]).toBeUndefined();
   expect(values["Садівник"]).toEqual([50,50,50,50,50]);

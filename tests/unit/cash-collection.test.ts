@@ -11,7 +11,7 @@ describe("simplified restaurant collection",()=>{
  const happy="Happy Grill", kin="Kin Kao", kolyba="Kolyba Hause", rancho="Rancho El Gaucho";
  it("ends at collected, while preserving historical values on save",()=>{
    expect(COLLECTION_ROWS.at(-1)?.key).toBe("collected");
-   expect(COLLECTION_ROWS).toHaveLength(40);
+   expect(COLLECTION_ROWS).toHaveLength(41);
    expect(collectionSchema.parse({...body,amounts:{ab_50:"99",final_total:"42",minibar:"10"}}).amounts).toEqual({ab_50:"99",final_total:"42",minibar:"10"});
  });
  it("hides only the requested rows for each restaurant, including in combined export",()=>{
@@ -131,8 +131,9 @@ it("places the complete payment and delivery block immediately after the upper s
   const payments=["card_tov","card_fop","mono_tov","mono_fop","bank_tov","bank_fop","cash_fop","cash_tov","bolt","glovo"];
   for(const name of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"]){
     const rows=collectionRowsFor([name]).map(r=>r.key);
-    expect(rows.slice(0,13)).toEqual(["turnover","service","turnover_subtotal",...payments]);
-    expect(rows[13]).toBe(["Happy Grill","Kin Kao"].includes(name)?"staff_menu":"minibar");
+    const expected=name==="Їдальня №1"?[...payments.slice(0,2),"vlad_office",...payments.slice(2)]:payments;
+    expect(rows.slice(0,3+expected.length)).toEqual(["turnover","service","turnover_subtotal",...expected]);
+    expect(rows[3+expected.length]).toBe(["Happy Grill","Kin Kao"].includes(name)?"staff_menu":"minibar");
   }
 });
 
@@ -169,4 +170,13 @@ it("preserves the historical cash issued to ЮБ key but hides and no longer ded
  expect(collectionRowsFor([restaurant]).map(r=>r.key)).not.toContain("cash_issued_yb");
  expect(collectionAmountsWithTotals(amounts,restaurant)).toMatchObject({cash_issued_yb:"99",total:"100.00",collected:"100.00"});
  }
+});
+
+
+it("shows Влад офіс only in the canteen, next to card payments, and preserves its recorded amount",()=>{
+ const canteen=collectionRowsFor(["Їдальня №1"]);
+ expect(canteen.find(r=>r.key==="vlad_office")?.label).toBe("Влад офіс");
+ for(const restaurant of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho"])expect(collectionRowAppliesTo("vlad_office",restaurant)).toBe(false);
+ expect(collectionRowsFor(["Happy Grill","Їдальня №1"]).some(r=>r.key==="vlad_office")).toBe(true);
+ expect(collectionSchema.parse({...body,amounts:{vlad_office:"100,50"}}).amounts).toEqual({vlad_office:"100.50"});
 });
