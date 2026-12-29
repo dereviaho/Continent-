@@ -60,3 +60,14 @@ it("separates online, cash, mixed and unmarked purchase routes without duplicati
  const pdf=await procurementPdf("Всі ресторани","2026-12-29",groups,true);
  expect(pdf.subarray(0,5).toString()).toBe("%PDF-");
 });
+
+it("hides unrequested catalogue rows while keeping saved entries and permitting restoration",async()=>{
+ const {procurementRowVisible}=await import("@/lib/procurement");
+ const hidden={...row,hidden:true};
+ expect(procurementRowVisible(hidden,undefined)).toBe(false);
+ expect(procurementRowVisible(hidden,{},true)).toBe(true);
+ expect(procurementRowVisible(hidden,{quantity:"3"})).toBe(true);
+ expect(procurementRowVisible({...hidden,hidden:false},undefined)).toBe(true);
+ const catalogs=[{id:"a",position:1,title:"М'ясо",rows:[hidden]}];
+ expect(groupProcurement(catalogs,[{catalog_id:"a",version:1,entries:{6:{quantity:"3"}}}])[0].items[0].quantity).toBe("3");
+});

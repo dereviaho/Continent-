@@ -18,6 +18,7 @@ export const POST=apiRoute({capability:"manageProcurement",rateLimit:{limit:120,
  const keys={organization_id:session.organizationId,restaurant_id:body.restaurantId,catalog_id:body.catalogId,order_date:body.day};
  const result=body.version===null?await db.from("procurement_orders").insert({...keys,entries:body.entries}).select("version").single():
   await db.from("procurement_orders").update({entries:body.entries}).match({...keys,version:body.version}).select("version").maybeSingle();
+ if(result.error?.message.includes("procurement_hidden_row"))throw new ApiError(409,"procurement_hidden_row");
  if(result.error?.message.includes("procurement_already_ordered"))throw new ApiError(409,"procurement_already_ordered");
  if(result.error?.code==="23505"||(!result.error&&!result.data))throw new ApiError(409,"version_conflict");
  if(result.error)dbError(result.error);

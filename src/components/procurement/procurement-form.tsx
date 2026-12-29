@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { receiptLineKey,type ProcurementRequest,type RequestProgress } from "@/lib/procurement-receipts";
 import { useT } from "@/lib/i18n/client";
 import { api,ClientApiError,errorText } from "@/lib/client-api";
-import { cleanEntries,procurementMethod,effectivePurchaseMethod,procurementInput,procurementEntryIssues,validateEntries,type ProcurementIssue,type ProcurementCatalog,type ProcurementOrder,type Entries,type Entry,type ProcurementRow,type ProcurementSupplier } from "@/lib/procurement";
+import { cleanEntries,procurementRowVisible,procurementMethod,effectivePurchaseMethod,procurementInput,procurementEntryIssues,validateEntries,type ProcurementIssue,type ProcurementCatalog,type ProcurementOrder,type Entries,type Entry,type ProcurementRow,type ProcurementSupplier } from "@/lib/procurement";
 
 import { analysisKey,type SupplierAnalysis } from "@/lib/procurement-supplier-analysis";
 import { formatMoney,formatNumber } from "@/lib/money";
@@ -29,6 +29,10 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
  const activeSuppliers=useMemo(()=>suppliers.filter(s=>!s.is_archived),[suppliers]);
  const [tab,setTab]=useState(catalogs[0]?.id??"");
  const [search,setSearch]=useState("");
+ const [showHidden,setShowHidden]=useState(false);
+ const [visibilityOverrides,setVisibilityOverrides]=useState<Record<string,boolean>>({});
+ const [visibilityBusy,setVisibilityBusy]=useState<string|null>(null);
+ const hiddenKey=(catalogId:string,row:number)=>catalogId+":"+row;
  const [drafts,setDrafts]=useState<Record<string,Draft>>(()=>Object.fromEntries(catalogs.map(c=>{
   const order=orders.find(o=>o.catalog_id===c.id);
   return [c.id,{entries:order?.entries??{},version:order?.version??null,dirty:false}];
@@ -63,7 +67,18 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   window.addEventListener("beforeunload",warning);return()=>window.removeEventListener("beforeunload",warning);
  },[dirty]);
  const catalog=catalogs.find(c=>c.id===tab);
- const rows=useMemo(()=>catalog?.rows.filter(r=>!search.trim()||[r.name,r.supplier,r.profitCode,drafts[tab]?.entries[String(r.row)]?.customName,supplierDirectory.get(drafts[tab]?.entries[String(r.row)]?.supplierId??"")?.name].some(v=>v?.toLowerCase().includes(search.trim().toLowerCase())))??[],[catalog,search,drafts,tab,supplierDirectory]);
+ const rows=useMemo(()=>catalog?.rows.map(r=>({...r,hidden:visibilityOverrides[tab+":"+r.row]??r.hidden})).filter(r=>procurementRowVisible(r,drafts[tab]?.entries[String(r.row)],showHidden&&canExportAll)&&(!search.trim()||[r.name,r.supplier,r.profitCode,drafts[tab]?.entries[String(r.row)]?.customName,supplierDirectory.get(drafts[tab]?.entries[String(r.row)]?.supplierId??"")?.name].some(v=>v?.toLowerCase().includes(search.trim().toLowerCase()))))??[],[catalog,search,drafts,tab,supplierDirectory,visibilityOverrides,showHidden,canExportAll]);
+ const hiddenCount=catalog?.rows.filter(r=>visibilityOverrides[hiddenKey(tab,r.row)]??r.hidden).length??0;
+ async function toggleVisibility(r:ProcurementRow){
+  if(!canMarkOrdered||visibilityBusy||busy)return;
+  const catalogId=tab,key=hiddenKey(catalogId,r.row),hidden=!r.hidden;
+  setVisibilityBusy(key);setError("");setMessage("");
+  try{const result=await api<{hidden:boolean}>("/api/procurement/visibility",{body:{restaurantId,catalogId,row:r.row,hidden}});setVisibilityOverrides(old=>({...old,[key]:result.hidden}));setMessage(result.hidden?(locale==="ru"?"Товар скрыт":"Товар приховано"):(locale==="ru"?"Товар восстановлен":"Товар відновлено"));router.refresh();}
+  catch(e){setError(errorText(t,e));}finally{setVisibilityBusy(null);}
+ }
+ function visibilityControl(r:ProcurementRow){
+  return <div className="mt-1 flex flex-wrap items-center gap-2">{r.hidden&&<span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">{locale==="ru"?"Скрыт в каталоге":"Приховано в каталозі"}</span>}{canMarkOrdered&&<button type="button" disabled={busy||visibilityBusy!==null} onClick={()=>toggleVisibility(r)} className="rounded border border-line px-2 py-1 text-xs font-medium disabled:opacity-50">{r.hidden?(locale==="ru"?"Показать товар":"Показати товар"):(locale==="ru"?"Скрыть товар":"Приховати товар")}</button>}</div>;
+ }
  function update(row:number,key:keyof Entry,value:string){
   setMessage("");setError("");
   setDrafts(old=>{const d=old[tab];return {...old,[tab]:{...d,dirty:true,entries:{...d.entries,[row]:{...d.entries[row],[key]:value}}}}});
@@ -100,7 +115,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
     const url=URL.createObjectURL(await response.blob());
     const a=document.createElement("a");a.href=url;a.download="procurement-"+(all?"all-":"")+day+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
    }
-  }catch(e){setError(errorText(t,e));}finally{setBusy(false);}
+  }catch(e){setError(e instanceof ClientApiError&&e.code==="procurement_hidden_row"?(locale==="ru"?"Товар скрыт. Обнови список или попроси Вику открыть позицию.":"Товар приховано. Оновіть список або попросіть Віку відкрити позицію."):errorText(t,e));}finally{setBusy(false);}
  }
  async function markOrdered(){
   if(!canMarkOrdered||locked||busy)return;
@@ -114,7 +129,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    const versions=await save();
    const marked=await api<ProcurementRequest>("/api/procurement/request",{body:{restaurantId,day,versions}});
    setLocalRequest(marked);setMessage(t("procurement.marked"));router.refresh();
-  }catch(e){setError(errorText(t,e));}finally{setBusy(false);}
+  }catch(e){setError(e instanceof ClientApiError&&e.code==="procurement_hidden_row"?(locale==="ru"?"Товар скрыт. Обнови список или попроси Вику открыть позицию.":"Товар приховано. Оновіть список або попросіть Віку відкрити позицію."):errorText(t,e));}finally{setBusy(false);}
  }
  function methodField(r:ProcurementRow){
   const marker=procurementMethod(r.kg),choice=drafts[tab]?.entries[r.row]?.purchaseMethod;
@@ -142,7 +157,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   const issue=fieldIssues.get(issueKey(String(r.row),key));
   const id="procurement-"+tab+"-"+r.row+"-"+key+"-"+layout+"-error";
   return <span className="block">
-   <input className={inputStyle+(issue?" !border-red-600 !bg-red-50 ring-1 ring-red-600":"")} value={drafts[tab]?.entries[r.row]?.[key]??""} disabled={busy||locked}
+   <input className={inputStyle+(issue?" !border-red-600 !bg-red-50 ring-1 ring-red-600":"")} value={drafts[tab]?.entries[r.row]?.[key]??""} disabled={busy||locked||(r.hidden&&key==="quantity"&&!Number(drafts[tab]?.entries[r.row]?.quantity?.replace(",",".")))}
     aria-label={t(key==="customName"?"common.name":key==="note"?"common.comment":"procurement."+key)+" · "+(r.name||t("procurement.line",{n:r.row}))}
     aria-invalid={issue?true:undefined} aria-describedby={issue?id:undefined}
     data-procurement-field={key} data-procurement-row={r.row} data-procurement-catalog={tab}
@@ -207,6 +222,8 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    <p className="text-sm text-muted">{t("procurement.instructions")}</p>
    <p className="text-xs text-muted">{t("procurement.historyExplanation")}</p>
    <p className="text-sm text-muted">М — онлайн-закупівля, Л — закупівля за готівку. Для М/Л оберіть спосіб.</p>
+   {canExportAll&&<label className="flex w-fit items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm"><input type="checkbox" checked={showHidden} onChange={e=>setShowHidden(e.target.checked)}/>{locale==="ru"?"Показать скрытые":"Показати приховані"} ({hiddenCount})</label>}
+   {canMarkOrdered&&<p className="text-xs text-muted">{locale==="ru"?"Скрытие относится только к выбранному ресторану. Сохранённые позиции и оформленные заказы остаются.":"Приховування стосується тільки обраного ресторану. Збережені позиції та оформлені замовлення залишаються."}</p>}
    {placed&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm"><div className="font-semibold text-emerald-900">{t("procurement.marked")}</div><div>{t("procurement.receiptExplanation")}</div></div>}
    {receiptError&&<p role="alert" className="text-red-700">{t("procurement.receiptLoadError")}</p>}
    {supplierError||historyError?<p role="alert" className="text-sm text-red-700">{t(supplierError?"procurement.supplierLoadError":"procurement.historyLoadError")}</p>:null}
@@ -217,13 +234,13 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    <div className="hidden overflow-x-auto rounded-xl border border-line bg-white lg:block"><table className="w-full min-w-[1080px] border-collapse text-sm">
     <thead><tr className="bg-canvas text-left">{["procurement.supplier","common.name","procurement.weight","procurement.kg","procurement.unit",...fields.map(k=>k==="note"?"common.comment":"procurement."+k)].map((key,i)=><th key={key} className="border-b border-line p-2">{i===1?<>{t(key)} / Profit</>:t(key)}</th>)}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.row} className={"border-b border-line last:border-0 "+rowColor(r)}>
-     <td className="min-w-48 p-2">{supplierField(r,"desktop")}</td><td className="min-w-48 p-2">{r.name.trim()||field(r,"customName","desktop")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div>{receiptBadge(r)}</td>
+     <td className="min-w-48 p-2">{supplierField(r,"desktop")}</td><td className="min-w-48 p-2">{r.name.trim()||field(r,"customName","desktop")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div>{visibilityControl(r)}{receiptBadge(r)}</td>
      <td className="p-2">{r.averageWeight||"—"}</td><td className="p-2">{methodField(r)}</td><td className="p-2">{r.unit||"—"}</td>
      {fields.map(k=><td key={k} className={k==="note"?"min-w-32 p-1":"w-24 p-1"}>{field(r,k,"desktop")}</td>)}
     </tr>)}</tbody></table></div>
    <div className="space-y-2 lg:hidden">{rows.map(r=><div key={r.row} className={"rounded-xl border border-line p-3 "+(rowColor(r)||"bg-white")}>
      <div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div><div className="mt-1">{supplierField(r,"mobile")}</div>
-     <div className="my-1 font-medium">{r.name.trim()||field(r,"customName","mobile")}</div>{receiptBadge(r)}
+     <div className="my-1 font-medium">{r.name.trim()||field(r,"customName","mobile")}</div>{visibilityControl(r)}{receiptBadge(r)}
      <p className="text-xs text-muted">{t("procurement.weight")}: {r.averageWeight||"—"} · {t("procurement.unit")}: {r.unit||"—"}</p><div className="mt-1 text-xs text-muted">М/Л: {methodField(r)}</div>
      <div className="mt-2 grid grid-cols-3 gap-2">{fields.map(k=><label key={k} className={"text-xs text-muted "+(k==="note"?"col-span-3":"")}>{label(k)}{field(r,k,"mobile")}</label>)}</div>
    </div>)}</div>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { validInvoiceExportDay } from "./invoice-export-date";
 
-export interface ProcurementRow { row:number; supplier:string; profitCode:string; name:string; averageWeight:string; kg:string; unit:string }
+export interface ProcurementRow { row:number; supplier:string; profitCode:string; name:string; averageWeight:string; kg:string; unit:string; hidden?:boolean }
 export interface ProcurementCatalog { id:string; position:number; title:string; rows:ProcurementRow[] }
 export type Entry = Partial<Record<"quantity"|"balance"|"consumption"|"note"|"customName"|"supplierId"|"purchaseMethod",string>>;
 export type Entries = Record<string,Entry>;
@@ -110,4 +110,9 @@ export function splitProcurementByMethod(groups:ProcurementGroup[]){
   const items=group.items.filter(item=>(item.purchaseMethod??procurementMethod(item.kg))===method.key);
   return items.length?[{...group,items}]:[];
  })})).filter(method=>method.groups.length>0);
+}
+
+/** Hidden catalogue rows remain available in an existing saved/marked order. */
+export function procurementRowVisible(row:ProcurementRow,entry:Entry|undefined,showHidden=false){
+ return !row.hidden||showHidden||!!entry&&Object.values(entry).some(v=>typeof v==="string"&&v.trim()!=="");
 }
