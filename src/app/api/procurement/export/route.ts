@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
 import { groupProcurement, type ProcurementCatalog,type ProcurementOrder,type ProcurementGroup } from "@/lib/procurement";
 import { loadProcurementSuppliers,loadProcurementObservations } from "@/lib/procurement-supplier-data";
+import {procurementNetworkPdf,applyMarketEstimate} from "@/lib/procurement-network-pdf";
+import {loadMarketRows} from "@/lib/market-procurement.server";
 import { procurementPdf } from "@/lib/procurement-pdf";
 import { consolidateProcurement,priceProcurement } from "@/lib/procurement-prices";
 import { z } from "zod";
@@ -36,8 +38,12 @@ export const GET=apiRoute({capability:"manageProcurement"},async(req,{session})=
   catch{throw new ApiError(422,"procurement_supplier_unavailable");}
   if(groups.length)lists.push(priceProcurement(groups,await loadProcurementObservations(db,session.organizationId,restaurant.id,day,true),restaurant.name));
  }
- const groups=consolidateProcurement(lists);
+ let groups=consolidateProcurement(lists);
  if(!groups.length)throw new ApiError(422,"procurement_empty");
- const pdf=await procurementPdf(all?"Всі ресторани":restaurants.data[0].name,day,groups,all);
+ if(all&&groups.some(g=>g.items.some(x=>x.purchaseMethod==="cash"))){
+  const {rows}=await loadMarketRows(session,day);
+  groups=applyMarketEstimate(groups,rows);
+ }
+ const pdf=all?await procurementNetworkPdf(day,groups,restaurants.data):await procurementPdf(restaurants.data[0].name,day,groups,false);
  return new Response(new Uint8Array(pdf),{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="procurement-'+(all?"all-":"")+day+'.pdf"',"Cache-Control":"private, no-store"}});
 });
