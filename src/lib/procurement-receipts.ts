@@ -3,7 +3,7 @@ import { comparableUnit } from "./procurement-supplier-analysis";
 import { invoiceLineProfitCode } from "./invoice-profit-code";
 import { parseDecimal } from "./money";
 
-export type RequestLine={catalogId:string;row:number;category:string;supplierId:string|null;supplierName:string;profitCode:string;name:string;unit:string;quantity:string};
+export type RequestLine={purchaseMethod?:"online"|"cash"|"either"|"unknown";catalogId:string;row:number;category:string;supplierId:string|null;supplierName:string;profitCode:string;name:string;unit:string;quantity:string};
 export type ProcurementRequest={order_date:string;ordered_at:string;ordered_by:string;lines:RequestLine[]};
 export type ReceiptObservation={
  id:string;invoice_id:string;profit_code:string|null;profit_code_set:boolean;products:{profit_code:string|null}|null;

@@ -3,14 +3,14 @@ import { validInvoiceExportDay } from "./invoice-export-date";
 
 export interface ProcurementRow { row:number; supplier:string; profitCode:string; name:string; averageWeight:string; kg:string; unit:string }
 export interface ProcurementCatalog { id:string; position:number; title:string; rows:ProcurementRow[] }
-export type Entry = Partial<Record<"quantity"|"balance"|"consumption"|"note"|"customName"|"supplierId",string>>;
+export type Entry = Partial<Record<"quantity"|"balance"|"consumption"|"note"|"customName"|"supplierId"|"purchaseMethod",string>>;
 export type Entries = Record<string,Entry>;
 export interface ProcurementSupplier { id:string; name:string; is_archived:boolean; edrpou?:string|null; legalType?:"fop"|"tov"|null }
 export interface ProcurementOrder { catalog_id:string; entries:Entries; version:number }
 const decimal = z.string().trim().transform(s=>s.replace(",",".")).pipe(z.string().regex(/^\d{1,9}(\.\d{1,4})?$/));
 const entrySchema=z.object({
   quantity:decimal.optional(),balance:decimal.optional(),consumption:decimal.optional(),
-  note:z.string().max(1000).optional(),customName:z.string().trim().max(1000).optional(),supplierId:z.string().uuid().optional()
+  note:z.string().max(1000).optional(),customName:z.string().trim().max(1000).optional(),supplierId:z.string().uuid().optional(),purchaseMethod:z.enum(["online","cash"]).optional()
 }).strict();
 export const procurementInput=z.object({
  restaurantId:z.string().uuid(),catalogId:z.string().uuid(),day:z.string().refine(validInvoiceExportDay),
@@ -57,7 +57,7 @@ export function procurementEntryIssues(rows:ProcurementRow[], entries:Entries):P
 export function validateEntries(rows: ProcurementRow[], entries: Entries) {
   return procurementEntryIssues(rows,entries).length===0;
 }
-export interface OrderedRow extends ProcurementRow { quantity:string; note:string; category:string; restaurant?:string; lastPrice?:string; lastPriceDate?:string; estimatedTotal?:string }
+export interface OrderedRow extends ProcurementRow { purchaseMethod?:ProcurementMethod; quantity:string; note:string; category:string; restaurant?:string; lastPrice?:string; lastPriceDate?:string; estimatedTotal?:string }
 export interface ProcurementGroup {supplier:string; supplierId?:string; legalType?:"fop"|"tov"|null; edrpou?:string|null; items:OrderedRow[]}
 export function groupProcurement(catalogs:ProcurementCatalog[],orders:ProcurementOrder[],suppliers:ProcurementSupplier[] = []) {
  const directory=new Map(suppliers.map(s=>[s.id,s]));
@@ -79,7 +79,35 @@ export function groupProcurement(catalogs:ProcurementCatalog[],orders:Procuremen
   const supplier=selected?.name||r.supplier.trim()||"Не вказано";
   const key=selected?"id:"+selected.id:"label:"+normalized(supplier);
   if(!groups.has(key))groups.set(key,{supplier,supplierId:selected?.id,legalType:selected?.legalType,edrpou:selected?.edrpou,items:[]});
-  groups.get(key)!.items.push({...r,supplier,name:r.name.trim()||e.customName||"—",quantity:e.quantity,note:e.note||"",category:cat.title});
+  groups.get(key)!.items.push({...r,purchaseMethod:effectivePurchaseMethod(r.kg,e.purchaseMethod),supplier,name:r.name.trim()||e.customName||"—",quantity:e.quantity,note:e.note||"",category:cat.title});
  }
  return Array.from(groups.values()).sort((a,b)=>a.supplier.localeCompare(b.supplier,"uk"));
+}
+
+
+/** The catalogue's historical "kg" column is a purchase-channel marker, not a unit.
+ * Ambiguous and unmarked lines never get assigned to a buyer automatically. */
+export const procurementMethods = [
+ {key:"online",title:"М — Онлайн-закупівля"},
+ {key:"cash",title:"Л — Закупівля за готівку"},
+ {key:"either",title:"М/Л — Потрібно обрати спосіб"},
+ {key:"unknown",title:"Без позначки — Потрібно уточнити"},
+] as const;
+export type ProcurementMethod=typeof procurementMethods[number]["key"];
+export function procurementMethod(marker:string|undefined):ProcurementMethod {
+ const value=(marker??"").trim().toLocaleLowerCase("uk").replace(/\s+/g,"");
+ if(value==="м"||value==="m")return "online";
+ if(value==="л"||value==="l")return "cash";
+ if(value==="м/л"||value==="л/м"||value==="m/l"||value==="l/m")return "either";
+ return "unknown";
+}
+export function effectivePurchaseMethod(marker:string|undefined,choice?:string):ProcurementMethod {
+ const method=procurementMethod(marker);
+ return choice==="online"||choice==="cash"?choice:method;
+}
+export function splitProcurementByMethod(groups:ProcurementGroup[]){
+ return procurementMethods.map(method=>({...method,groups:groups.flatMap(group=>{
+  const items=group.items.filter(item=>(item.purchaseMethod??procurementMethod(item.kg))===method.key);
+  return items.length?[{...group,items}]:[];
+ })})).filter(method=>method.groups.length>0);
 }

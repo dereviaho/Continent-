@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
+  if(session.role==="market_buyer")return <HrShell>{children}</HrShell>;
   const [collection,procurement]=await Promise.all([getCollectionAccess(),getProcurementAccess()]);
   if (session.role === "collection_editor") return <HrShell collection={collection.view} collectionOnly>{children}</HrShell>;
   if (session.role === "hr_editor") return <HrShell collection={collection.view}>{children}</HrShell>;

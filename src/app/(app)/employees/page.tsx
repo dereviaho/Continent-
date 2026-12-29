@@ -1,3 +1,5 @@
+import { loadMarketEmployeeDirectory } from "@/lib/market-employee-directory.server";
+import { MarketEmployeeDialog } from "@/components/forms/market-employee-dialog";
 import { requireCapability } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -24,17 +26,19 @@ export default async function EmployeesPage() {
   const { t } = await getT();
   const supabase = await createClient();
   const labels = directoryText[session.locale] ?? directoryText.uk;
-  const [{ data: users }, { data: restaurants }, hrEmployees, collectionEmployees] = await Promise.all([
+  const [{ data: users }, { data: restaurants }, hrEmployees, collectionEmployees,marketEmployees] = await Promise.all([
     supabase.from("users").select("id, email, full_name, position, is_active, notify_prefs, telegram_chat_id, user_roles(role), restaurant_users(restaurant_id)").order("full_name"),
     supabase.from("restaurants").select("id, name").eq("is_archived", false).order("sort_order"),
     loadHrEmployeeDirectory(session),
     loadCollectionEmployeeDirectory(session),
+    loadMarketEmployeeDirectory(session),
   ]);
   const rName = new Map((restaurants ?? []).map((r) => [r.id, r.name]));
   return (
     <div>
-      <PageHeader title={t("emp.title")} actions={<EmployeeDialog restaurants={restaurants ?? []} selfId={session.id} />} />
+      <PageHeader title={t("emp.title")} actions={<><EmployeeDialog restaurants={restaurants ?? []} selfId={session.id}/>{!session.isDemoOrg&&<MarketEmployeeDialog/>}</>} />
       {hrEmployees === null && <p role="status" className="mb-3 text-sm text-muted">{labels.readError}</p>}
+      {marketEmployees===null&&<p role="status">Не вдалося завантажити закупівельників.</p>}
       {collectionEmployees === null && <p role="status" className="mb-3 text-sm text-muted">{labels.collectionError}</p>}
       <Card className="overflow-hidden">
         <Table>
@@ -86,6 +90,7 @@ export default async function EmployeesPage() {
                 <Td><HrEmployeeActions id={u.id} name={u.name} enabled={u.enabled} canReset={u.status === "active" || u.status === "pending"} locale={session.locale} scope="collection" /></Td>
               </Tr>
             ))}
+            {(marketEmployees??[]).map(u=><Tr key={"market:"+u.id}><Td><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.email}</div></Td><Td><Badge tone="blue">{session.locale==="ru"?"Закупщик Л":session.locale==="en"?"Market buyer":"Закупівельник Л"}</Badge></Td><Td>{t("common.all")}</Td><Td>—</Td><Td><Badge tone={u.enabled?"green":"red"}>{t(u.enabled?"emp.active":"emp.inactive")}</Badge></Td><Td><HrEmployeeActions id={u.id} name={u.name} enabled={u.enabled} canReset={u.enabled} locale={session.locale} scope="market"/></Td></Tr>)}
           </tbody>
         </Table>
       </Card>

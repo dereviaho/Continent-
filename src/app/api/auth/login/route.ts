@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
       await supabase.auth.signOut();
       throw new ApiError(403, status === "inactive" ? "inactive" : "not_configured", status);
     }
-    if (session.role !== "hr_editor" && session.role !== "collection_editor") await supabase.rpc("log_action", { p_action: "login", p_entity: "auth", p_entity_id: data.user.id });
+    if (session.role !== "hr_editor" && session.role !== "collection_editor" && session.role !== "market_buyer") await supabase.rpc("log_action", { p_action: "login", p_entity: "auth", p_entity_id: data.user.id });
     const res = NextResponse.json({ ok: true });
     res.cookies.set("cc_locale", session.locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
     return res;

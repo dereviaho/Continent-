@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { receiptLineKey,type ProcurementRequest,type RequestProgress } from "@/lib/procurement-receipts";
 import { useT } from "@/lib/i18n/client";
 import { api,ClientApiError,errorText } from "@/lib/client-api";
-import { cleanEntries,procurementInput,procurementEntryIssues,validateEntries,type ProcurementIssue,type ProcurementCatalog,type ProcurementOrder,type Entries,type Entry,type ProcurementRow,type ProcurementSupplier } from "@/lib/procurement";
+import { cleanEntries,procurementMethod,effectivePurchaseMethod,procurementInput,procurementEntryIssues,validateEntries,type ProcurementIssue,type ProcurementCatalog,type ProcurementOrder,type Entries,type Entry,type ProcurementRow,type ProcurementSupplier } from "@/lib/procurement";
 
 import { analysisKey,type SupplierAnalysis } from "@/lib/procurement-supplier-analysis";
 import { formatMoney,formatNumber } from "@/lib/money";
@@ -106,6 +106,8 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   if(!canMarkOrdered||locked||busy)return;
   setError("");setMessage("");
   if(focusFirstIssue()){setError(t("procurement.fixFields"));return;}
+  const unresolved=catalogs.flatMap(c=>c.rows.filter(r=>{const e=drafts[c.id]?.entries[r.row];return Number(e?.quantity?.replace(",","."))>0&&["either","unknown"].includes(effectivePurchaseMethod(r.kg,e?.purchaseMethod));}));
+  if(unresolved.length){setError("Оберіть М або Л для всіх замовлених позицій: "+unresolved.length);return;}
   if(!window.confirm(t("procurement.markConfirm")))return;
   setBusy(true);
   try{
@@ -113,6 +115,14 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    const marked=await api<ProcurementRequest>("/api/procurement/request",{body:{restaurantId,day,versions}});
    setLocalRequest(marked);setMessage(t("procurement.marked"));router.refresh();
   }catch(e){setError(errorText(t,e));}finally{setBusy(false);}
+ }
+ function methodField(r:ProcurementRow){
+  const marker=procurementMethod(r.kg),choice=drafts[tab]?.entries[r.row]?.purchaseMethod;
+  const method=effectivePurchaseMethod(r.kg,choice);
+  if(locked||(!canMarkOrdered&&(marker==="online"||marker==="cash")))return <span>{method==="online"?"М":method==="cash"?"Л":r.kg||"—"}</span>;
+  return <select aria-label={"Спосіб закупівлі · "+r.name} value={choice??""} disabled={busy||locked} className={inputStyle} onChange={e=>update(r.row,"purchaseMethod",e.target.value)}>
+   <option value="">{marker==="online"?"М — за шаблоном":marker==="cash"?"Л — за шаблоном":marker==="either"?"М/Л — обрати":"Обрати М/Л"}</option><option value="online">М — онлайн</option><option value="cash">Л — готівка</option>
+  </select>;
  }
  function progressFor(r:ProcurementRow){return progress[receiptLineKey(tab,r.row)];}
  function rowColor(r:ProcurementRow){
@@ -196,6 +206,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   {!catalogs.length?<p className="rounded-xl bg-white p-4 text-sm">{t("procurement.noCatalog")}</p>:<>
    <p className="text-sm text-muted">{t("procurement.instructions")}</p>
    <p className="text-xs text-muted">{t("procurement.historyExplanation")}</p>
+   <p className="text-sm text-muted">М — онлайн-закупівля, Л — закупівля за готівку. Для М/Л оберіть спосіб.</p>
    {placed&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm"><div className="font-semibold text-emerald-900">{t("procurement.marked")}</div><div>{t("procurement.receiptExplanation")}</div></div>}
    {receiptError&&<p role="alert" className="text-red-700">{t("procurement.receiptLoadError")}</p>}
    {supplierError||historyError?<p role="alert" className="text-sm text-red-700">{t(supplierError?"procurement.supplierLoadError":"procurement.historyLoadError")}</p>:null}
@@ -207,13 +218,13 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
     <thead><tr className="bg-canvas text-left">{["procurement.supplier","common.name","procurement.weight","procurement.kg","procurement.unit",...fields.map(k=>k==="note"?"common.comment":"procurement."+k)].map((key,i)=><th key={key} className="border-b border-line p-2">{i===1?<>{t(key)} / Profit</>:t(key)}</th>)}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.row} className={"border-b border-line last:border-0 "+rowColor(r)}>
      <td className="min-w-48 p-2">{supplierField(r,"desktop")}</td><td className="min-w-48 p-2">{r.name.trim()||field(r,"customName","desktop")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div>{receiptBadge(r)}</td>
-     <td className="p-2">{r.averageWeight||"—"}</td><td className="p-2">{r.kg||"—"}</td><td className="p-2">{r.unit||"—"}</td>
+     <td className="p-2">{r.averageWeight||"—"}</td><td className="p-2">{methodField(r)}</td><td className="p-2">{r.unit||"—"}</td>
      {fields.map(k=><td key={k} className={k==="note"?"min-w-32 p-1":"w-24 p-1"}>{field(r,k,"desktop")}</td>)}
     </tr>)}</tbody></table></div>
    <div className="space-y-2 lg:hidden">{rows.map(r=><div key={r.row} className={"rounded-xl border border-line p-3 "+(rowColor(r)||"bg-white")}>
      <div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div><div className="mt-1">{supplierField(r,"mobile")}</div>
      <div className="my-1 font-medium">{r.name.trim()||field(r,"customName","mobile")}</div>{receiptBadge(r)}
-     <p className="text-xs text-muted">{t("procurement.weight")}: {r.averageWeight||"—"} · {t("procurement.kg")}: {r.kg||"—"} · {t("procurement.unit")}: {r.unit||"—"}</p>
+     <p className="text-xs text-muted">{t("procurement.weight")}: {r.averageWeight||"—"} · {t("procurement.unit")}: {r.unit||"—"}</p><div className="mt-1 text-xs text-muted">М/Л: {methodField(r)}</div>
      <div className="mt-2 grid grid-cols-3 gap-2">{fields.map(k=><label key={k} className={"text-xs text-muted "+(k==="note"?"col-span-3":"")}>{label(k)}{field(r,k,"mobile")}</label>)}</div>
    </div>)}</div>
    <div className="sticky bottom-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 lg:bottom-2">

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { can, type Capability, type Role } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/env";
-import { isHrOnly, isCollectionOnly } from "@/lib/hr-scope";
+import { isHrOnly, isCollectionOnly, isMarketOnly } from "@/lib/hr-scope";
 
 export interface SessionUser {
   id: string;
@@ -28,6 +28,11 @@ type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
  * no_access — профіль не вдалося прочитати (немає прав на таблиці / RLS / немає запису в users).
  */
 export async function loadProfile(supabase: ServerSupabase, userId: string, authUser?: { email?: string; app_metadata?: Record<string, unknown> }): Promise<{ status: SessionStatus; session: SessionUser | null }> {
+  if (isMarketOnly(authUser?.app_metadata)) {
+    const {data:access,error}=await supabase.from("market_buyer_access").select("organization_id,display_name").eq("grantee_id",userId).eq("enabled",true).maybeSingle();
+    if(error||!access)return {status:"no_access",session:null};
+    return {status:"ok",session:{id:userId,email:authUser?.email??"",fullName:access.display_name,locale:"uk",organizationId:access.organization_id,organizationName:"Continent Control",isDemoOrg:false,role:"market_buyer",restaurantIds:[]}};
+  }
   if (isCollectionOnly(authUser?.app_metadata)) {
     const { data: access, error } = await supabase.from("cash_collection_access")
       .select("organization_id").eq("grantee_id", userId).eq("enabled", true).maybeSingle();
