@@ -1,6 +1,7 @@
 import { requireCapability } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
+import { loadCollectionEmployeeDirectory } from "@/lib/collection-employee-directory.server";
 import { loadHrEmployeeDirectory } from "@/lib/hr-employee-directory.server";
 import { Card } from "@/components/ui/card";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
@@ -10,11 +11,11 @@ import { HrEmployeeActions } from "@/components/forms/hr-employee-actions";
 import { EmployeeActions, EmployeeDialog } from "@/components/forms/employee-forms";
 
 const directoryText = {
-  uk: { role: "Тільки документація", pending: "Очікує активації", unavailable: "Не вдалося перевірити",
+  uk: { collectionRole: "Тільки інкасація", collectionError: "Не вдалося завантажити список доступів до інкасації.", role: "Тільки документація", pending: "Очікує активації", unavailable: "Не вдалося перевірити",
     readError: "Не вдалося завантажити список доступів до документації. Оновіть сторінку." },
-  ru: { role: "Только документация", pending: "Ожидает активации", unavailable: "Не удалось проверить",
+  ru: { collectionRole: "Только инкассация", collectionError: "Не удалось загрузить список доступов к инкассации.", role: "Только документация", pending: "Ожидает активации", unavailable: "Не удалось проверить",
     readError: "Не удалось загрузить список доступов к документации. Обнови страницу." },
-  en: { role: "Documentation only", pending: "Activation pending", unavailable: "Unable to verify",
+  en: { collectionRole: "Collection only", collectionError: "Could not load collection access.", role: "Documentation only", pending: "Activation pending", unavailable: "Unable to verify",
     readError: "Could not load Documentation access. Refresh to try again." },
 } as const;
 
@@ -23,16 +24,18 @@ export default async function EmployeesPage() {
   const { t } = await getT();
   const supabase = await createClient();
   const labels = directoryText[session.locale] ?? directoryText.uk;
-  const [{ data: users }, { data: restaurants }, hrEmployees] = await Promise.all([
+  const [{ data: users }, { data: restaurants }, hrEmployees, collectionEmployees] = await Promise.all([
     supabase.from("users").select("id, email, full_name, position, is_active, notify_prefs, telegram_chat_id, user_roles(role), restaurant_users(restaurant_id)").order("full_name"),
     supabase.from("restaurants").select("id, name").eq("is_archived", false).order("sort_order"),
     loadHrEmployeeDirectory(session),
+    loadCollectionEmployeeDirectory(session),
   ]);
   const rName = new Map((restaurants ?? []).map((r) => [r.id, r.name]));
   return (
     <div>
       <PageHeader title={t("emp.title")} actions={<EmployeeDialog restaurants={restaurants ?? []} selfId={session.id} />} />
       {hrEmployees === null && <p role="status" className="mb-3 text-sm text-muted">{labels.readError}</p>}
+      {collectionEmployees === null && <p role="status" className="mb-3 text-sm text-muted">{labels.collectionError}</p>}
       <Card className="overflow-hidden">
         <Table>
           <thead><tr><Th>{t("emp.fullName")}</Th><Th>{t("emp.role")}</Th><Th>{t("emp.restaurants")}</Th><Th>{t("emp.telegram")}</Th><Th>{t("common.status")}</Th><Th /></tr></thead>
@@ -69,6 +72,18 @@ export default async function EmployeesPage() {
                     : <Badge tone="neutral">{labels[u.status]}</Badge>}
                 </Td>
                 <Td><HrEmployeeActions id={u.id} name={u.name} enabled={u.enabled} canReset={u.status === "active"} locale={session.locale} /></Td>
+              </Tr>
+            ))}
+            {(collectionEmployees ?? []).map((u) => (
+              <Tr key={`collection:${u.id}`} className={u.status === "disabled" ? "opacity-50" : ""}>
+                <Td><div className="font-medium">{u.name}</div>{u.email && <div className="text-xs text-muted">{u.email}</div>}</Td>
+                <Td><Badge tone="blue">{labels.collectionRole}</Badge></Td>
+                <Td className="text-sm">{t("common.all")}</Td>
+                <Td className="text-muted">—</Td>
+                <Td>{u.status === "active" ? <Badge tone="green">{t("emp.active")}</Badge>
+                  : u.status === "disabled" ? <Badge tone="red">{t("emp.inactive")}</Badge>
+                  : <Badge tone="neutral">{labels[u.status]}</Badge>}</Td>
+                <Td><HrEmployeeActions id={u.id} name={u.name} enabled={u.enabled} canReset={u.status === "active" || u.status === "pending"} locale={session.locale} scope="collection" /></Td>
               </Tr>
             ))}
           </tbody>

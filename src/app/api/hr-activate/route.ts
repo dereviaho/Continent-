@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (!target) throw new ApiError(410, "activation_expired");
     const [membership, identity] = await Promise.all([
       scope === "hr" ? admin.from("hr_document_access").select("grantee_id").eq("grantee_id", target).eq("enabled", true).maybeSingle()
-        : admin.from("cash_collection_access").select("grantee_id").eq("grantee_id", target).maybeSingle(),
+        : admin.from("cash_collection_access").select("grantee_id").eq("grantee_id", target).eq("enabled", true).maybeSingle(),
       admin.auth.admin.getUserById(target),
     ]);
     const allowed = scope === "hr" ? isHrOnly(identity.data.user?.app_metadata) : isCollectionOnly(identity.data.user?.app_metadata);
