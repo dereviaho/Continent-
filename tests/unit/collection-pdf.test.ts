@@ -19,3 +19,14 @@ it("creates a row-wise PDF with real reports, blanks, calculated totals, and ban
   expect(report.amounts.collected).toBe("999");
   expect(collectionPdfDefinition([restaurants[0]],[report]).pageOrientation).toBe("portrait");
 });
+
+it("exports precisely the canteen row order, counter and net total",async()=>{
+ const canteen={id:"c",name:"Їдальня №1"};
+ const saved:CollectionReport={...report,restaurant_id:"c",note:"",banquet_prepayments:[],amounts:{turnover:"1000",canteen_cash_1:"500",canteen_cash_2:"100",canteen_card_1:"200",canteen_card_2:"50",used_oil:"60",vlad_office:"20",glovo:"10",bolt:"5",canteen_counter:"123"}};
+ const def=collectionPdfDefinition([canteen],[saved]);
+ const table=(def.content as ContentTable[])[1].table.body;
+ expect(table.slice(1).map(row=>(row[0] as {text:string}).text)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Счётчик","Всього"]);
+ expect(table.at(-1)?.[1]).toMatchObject({text:"715,00"});
+ expect(table.at(-2)?.[1]).toMatchObject({text:"123,00"});
+ const bytes=await collectionPdf([canteen],[saved]);expect(bytes.subarray(0,5).toString()).toBe("%PDF-");
+});

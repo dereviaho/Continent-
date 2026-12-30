@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, collectionCell, type CollectionReport } from "./cash-collection";
+import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
 
 type Restaurant = { id: string; name: string };
 const money = "#,##0.00";
@@ -38,7 +38,7 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
   function reportSheet(title: string, venues: Restaurant[], selectedReports: CollectionReport[]) {
     const sheet = book.addWorksheet(sheetName(book,title), { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
     const rows = collectionRowsFor(venues.map(r => r.name));
-    const labels = rows.map(row => row.key === "total" ? "Всього (нижній підсумок)" : collectionCell(row));
+    const labels = rows.map(row => row.key === "total" && !venues.every(r=>isCanteenCollection(r.name)) ? "Всього (нижній підсумок)" : collectionCell(row));
     header(sheet, ["Дата","Ресторан",...labels,"Примітка"]);
     sheet.getColumn(1).width = 14;
     sheet.getColumn(2).width = 26;
@@ -64,6 +64,7 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
   for (const restaurant of restaurants) {
     reportSheet(restaurant.name,[restaurant],scoped.filter(r => r.restaurant_id === restaurant.id));
   }
+  if (restaurants.every(r=>isCanteenCollection(r.name))) return book;
   const banquets = book.addWorksheet(sheetName(book,"Передоплати"), { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
   header(banquets,["Дата звіту","Ресторан","№","Сума","Дата банкету","Примітка"]);
   [14,26,8,16,15,40].forEach((width,i) => { banquets.getColumn(i+1).width=width; });

@@ -48,6 +48,26 @@ export const COLLECTION_ROWS = [
   { key: "collected", label: "Здано", kind: "total" },
 ] as const;
 
+// The canteen uses a distinct cash register layout; never infer a cash register
+// from the historical legal-entity payment fields.
+export const CANTEEN_ROWS = [
+  { key: "turnover", label: "Выторг" },
+  { key: "canteen_cash_1", label: "Наличные касса 1" },
+  { key: "canteen_cash_2", label: "Наличные касса 2" },
+  { key: "canteen_card_1", label: "К/К касса 1" },
+  { key: "canteen_card_2", label: "К/К касса 2" },
+  { key: "used_oil", label: "Масло" },
+  { key: "vlad_office", label: "Влад офіс" },
+  { key: "glovo", label: "Глово Б/н" },
+  { key: "bolt", label: "Болт Б/н" },
+  { key: "canteen_counter", label: "Счётчик" },
+  { key: "total", label: "Всього", kind: "total" },
+] as const;
+type CollectionRow = typeof COLLECTION_ROWS[number] | typeof CANTEEN_ROWS[number];
+const CANTEEN_KEYS = new Set<string>(CANTEEN_ROWS.map(row=>row.key));
+export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","vlad_office"] as const;
+export const CANTEEN_DEDUCTIONS = ["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt"] as const;
+
 // Keep old keys valid so historical reports cannot be lost by the new form.
 const LEGACY_ROWS = [
   { key: "cash_issued_yb", label: "Видача грошей ЮБ" },
@@ -72,7 +92,7 @@ const LEGACY_ROWS = [
   { key: "final_total", label: "", kind: "total", accessibleLabel: "Останній підсумок" },
 ] as const;
 
-export const COLLECTION_KEYS = [...COLLECTION_ROWS, ...LEGACY_ROWS].filter(row => !("kind" in row && row.kind === "heading")).map(row => row.key);
+export const COLLECTION_KEYS = [...new Set([...COLLECTION_ROWS, ...CANTEEN_ROWS, ...LEGACY_ROWS].filter(row => !("kind" in row && row.kind === "heading")).map(row => row.key))];
 export const COLLECTION_KEY_SET = new Set<string>(COLLECTION_KEYS);
 export type CollectionAmounts = Record<string, string>;
 export function collectionPermissions(role: string, grant: {can_edit:boolean}|null) {
@@ -83,14 +103,24 @@ const LIMITED_RESTAURANTS = new Set(["happygrill","happygrillbar","kinkao","хе
 const NO_HOOKAH = new Set(["kinkao","кінкао","кинкао","kolybahause","kolybahouse","колиба","колибахаус","ranchoelgaucho","ранчоельгаучо","ранчоэльгаучо"]);
 const nameKey = (name: string) => name.toLocaleLowerCase("uk").replace(/[^\p{L}\p{N}]/gu,"");
 const limitedRows = new Set<string>(["minibar", "hotel", "house_rent", "sauna", "nanny"]);
+export const isCanteenCollection = (restaurantName:string) => ["їдальня1","їдальняномер1","столовая1","столоваяномер1"].includes(nameKey(restaurantName));
 export function collectionRowAppliesTo(key: string, restaurantName: string) {
-  if (key==="vlad_office") return ["їдальня1","їдальняномер1","столовая1","столоваяномер1"].includes(nameKey(restaurantName));
+  if (isCanteenCollection(restaurantName)) return CANTEEN_KEYS.has(key);
+  if (CANTEEN_ONLY_KEYS.some(k=>k===key)) return false;
   if (limitedRows.has(key) && LIMITED_RESTAURANTS.has(nameKey(restaurantName))) return false;
   if (key === "hookah" && NO_HOOKAH.has(nameKey(restaurantName))) return false;
   return true;
 }
 export function collectionRowsFor(restaurantNames: string[]) {
-  return COLLECTION_ROWS.filter(row => restaurantNames.some(name => collectionRowAppliesTo(row.key, name)));
+  if (restaurantNames.length && restaurantNames.every(isCanteenCollection)) return [...CANTEEN_ROWS];
+  const rows:CollectionRow[] = COLLECTION_ROWS.filter(row => restaurantNames.some(name => collectionRowAppliesTo(row.key, name)));
+  if (restaurantNames.some(isCanteenCollection)) {
+    // In a network report, keep the other restaurants' order; canteen-specific
+    // cells occupy separate rows and remain blank in other columns.
+    const extra = CANTEEN_ROWS.filter(row=>!rows.some(existing=>existing.key===row.key));
+    rows.splice(rows.findIndex(row=>row.key==="glovo")+1,0,...extra);
+  }
+  return rows;
 }
 
 
@@ -113,6 +143,19 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
   const turnover = amounts.turnover;
   const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
   const parsedTurnover = hasTurnover ? amountSchema.safeParse(turnover) : null;
+  if (isCanteenCollection(restaurantName)) {
+    if (!parsedTurnover?.success) return result;
+    let total = new Decimal(parsedTurnover.data);
+    for (const key of CANTEEN_DEDUCTIONS) {
+      const raw=amounts[key];
+      if (!raw?.trim()) continue;
+      const parsed=amountSchema.safeParse(raw);
+      if (!parsed.success) return result;
+      total=total.minus(parsed.data);
+    }
+    result.total=total.toFixed(2);
+    return result;
+  }
   const parsedService = amountSchema.safeParse(amounts.service?.trim() ? amounts.service : "0");
   if (parsedTurnover?.success && parsedService.success) {
     result.turnover_subtotal = new Decimal(parsedTurnover.data).minus(parsedService.data).toFixed(2);
@@ -148,6 +191,6 @@ export const collectionSchema = z.object({
   banquetPrepayments: z.array(banquetPrepaymentSchema).max(MAX_BANQUET_PREPAYMENTS).optional(),
 }).strict();
 export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
-export function collectionCell(row: typeof COLLECTION_ROWS[number]) {
+export function collectionCell(row: CollectionRow) {
   return "accessibleLabel" in row ? row.accessibleLabel : row.label;
 }
