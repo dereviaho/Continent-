@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionBlockHeading, banquetReportRows, collectionRowAppliesTo, collectionCell, collectionAmountsForDisplay, isCanteenCollection, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, isExtraExpense, banquetReportRows, collectionRowAppliesTo, collectionCell, collectionAmountsForDisplay, isCanteenCollection, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
 import {BanquetReminders,type BanquetReminder} from "@/components/collection/banquet-reminders";
@@ -30,7 +30,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const reminders=session.role==="hr_editor"?await db.from("collection_banquet_reminders").select("id,restaurant_id,report_date,banquet_date,amount,note").eq("organization_id",session.organizationId).eq("recipient_id",session.id).is("cancelled_at",null).is("read_at",null).order("banquet_date",{ascending:false}).limit(100):{data:[]};
   const chosen=params.restaurant?restaurants.find(r=>r.id===params.restaurant):restaurants.length===1?restaurants[0]:undefined;
   if(params.restaurant&&!chosen)notFound();
-  const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
+  const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,expense_comments,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
   if(reports.error)return <p role="alert">{t("collection.loadError")}</p>;
   const byRestaurant=new Map((reports.data as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
   const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsForDisplay(report.amounts,r.name)] as const]:[];}));
@@ -106,7 +106,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
               <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquetDate")} / {t("collection.banquetNote")}</th>{networkRestaurants.map((r,i)=>{const entry=banquet.entries[i];return <td key={r.id} className="whitespace-pre-wrap break-words border-b border-r border-line p-2">{entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):"—"}</td>})}</tr>
             </Fragment>)}{row.key!=="channel_subtotal"&&<tr className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
               <th scope="row" aria-label={collectionCell(row)} className={cn("sticky left-0 border-b border-r border-line p-2 text-left",bg)}>{row.label}</th>
-              {networkRestaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
+              {networkRestaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}{isExtraExpense(row.key)&&byRestaurant.get(r.id)?.expense_comments?.[row.key]&&<div className="whitespace-pre-wrap break-words text-left text-xs text-muted">{byRestaurant.get(r.id)?.expense_comments?.[row.key]}</div>}</td>})}
             </tr>}</Fragment>;
           })}</tbody></table>
         </div>

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { api, errorText } from "@/lib/client-api";
-import { collectionRowsFor, collectionBlockHeading, collectionCell, collectionSchema, collectionAmountsWithTotals, collectionAmountsForDisplay, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, BANQUET_KINDS, BANQUET_LABELS, banquetKind, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, isExtraExpense, type ExpenseComments, collectionCell, collectionSchema, collectionAmountsWithTotals, collectionAmountsForDisplay, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, BANQUET_KINDS, BANQUET_LABELS, banquetKind, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
 import { cn } from "@/lib/utils";
 import { CollectionPhotos } from "./collection-photos";
 
@@ -14,6 +14,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
   const [amounts, setAmounts] = useState(report?.amounts ?? {});
   const calculated = collectionAmountsForDisplay(amounts, restaurantName);
   const note = report?.note ?? "";
+  const [expenseComments,setExpenseComments]=useState<ExpenseComments>(report?.expense_comments??{});
   const [banquets, setBanquets] = useState<BanquetPrepayment[]>(report?.banquet_prepayments ?? []);
   const [version, setVersion] = useState(report?.version ?? null);
   const [message, setMessage] = useState("");
@@ -26,7 +27,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
   };
   async function save(e: React.FormEvent) {
     e.preventDefault(); if(!canEdit)return; setMessage(""); setError(false);
-    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(collectionAmountsWithTotals(amounts, restaurantName)).filter(([,v])=>v.trim()!=="")),note,banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
+    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(collectionAmountsWithTotals(amounts, restaurantName)).filter(([,v])=>v.trim()!=="")),note,expenseComments:Object.fromEntries(Object.entries(expenseComments).filter(([,v])=>v.trim())),banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
     if(!payload.success){setError(true);setMessage(t("collection.invalid"));return;}
     setBusy(true);
     try{
@@ -72,7 +73,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
           </>}
           {row.key===CANTEEN_EXPENSE_KEYS[0]&&<tr className="bg-slate-100"><th colSpan={2} className="px-3 py-2 text-left font-semibold">Расходы</th></tr>}
           {row.key!=="channel_subtotal"&&<tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
-            <th scope="row" className="break-words border-b border-r border-line px-3 py-1.5 text-left font-medium" aria-label={collectionCell(row)}>{row.label}</th>
+            <th scope="row" className="break-words border-b border-r border-line px-3 py-1.5 text-left font-medium" aria-label={collectionCell(row)}>{isExtraExpense(row.key)?<Input aria-label={row.label+" · Коментар"} placeholder="Коментар" value={expenseComments[row.key]??""} maxLength={500} disabled={busy||!canEdit} onChange={e=>{setExpenseComments(old=>({...old,[row.key]:e.target.value}));setDirty(true);setMessage("");setError(false);}} />:row.label}</th>
             <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={calculated[row.key]??""} onChange={e=>change(row.key,e.target.value)} readOnly={isCalculatedCollectionRow(row.key,restaurantName)} disabled={busy||!canEdit} className={cn("h-9 text-right tabular",isCalculatedCollectionRow(row.key,restaurantName)&&"bg-slate-100 font-semibold")} placeholder="—" /></td>
           </tr>}</Fragment>;
         })}</tbody>

@@ -2,6 +2,19 @@ import { z } from "zod";
 import Decimal from "decimal.js";
 import { validInvoiceExportDay } from "./invoice-export-date";
 
+export const EXTRA_EXPENSE_ROWS = [
+  {key:"extra_expense_1",label:"Додаткова витрата 1"},
+  {key:"extra_expense_2",label:"Додаткова витрата 2"},
+  {key:"extra_expense_3",label:"Додаткова витрата 3"},
+  {key:"extra_expense_4",label:"Додаткова витрата 4"},
+] as const;
+export const EXTRA_EXPENSE_KEYS = EXTRA_EXPENSE_ROWS.map(row=>row.key);
+export function isExtraExpense(key:string) {
+  return EXTRA_EXPENSE_KEYS.some(k=>k===key);
+}
+export const expenseCommentsSchema = z.record(z.string(),z.string().trim().max(500)).refine(v=>Object.keys(v).every(isExtraExpense));
+export type ExpenseComments = z.infer<typeof expenseCommentsSchema>;
+
 // Order and wording follow the visible rows of the submitted reference sheet.
 // Only the owner-approved deductions are used in the calculated totals.
 export const COLLECTION_ROWS = [
@@ -42,6 +55,7 @@ export const COLLECTION_ROWS = [
   { key: "purchase", label: "Закупка" },
   { key: "household_purchase", label: "Госптовари" },
   { key: "hookah", label: "Кальянник" },
+  ...EXTRA_EXPENSE_ROWS,
   { key: "block4_subtotal", label: "Всього витрати блоку 4", kind: "subtotal" },
   { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
   { key: "total", label: "Всього", kind: "total" },
@@ -54,7 +68,7 @@ export const COLLECTION_BLOCKS = [
   { title: "Блок 1 · Виторг", keys: ["turnover", "service", "turnover_subtotal"] },
   { title: "Блок 2 · Додаткові статті", keys: ["minibar", "staff_menu", "things", "hotel", "house_rent", "generator_rent", "zoo_extra", "used_oil", "projector_rent", "sauna", "broken_dishes", "cork_fee"] },
   { title: "Блок 3 · Оплати", keys: ["card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "cash_tov", "cash_fop", "bolt", "glovo"] },
-  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah", "block4_subtotal"] },
+  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah", ...EXTRA_EXPENSE_KEYS, "block4_subtotal"] },
   { title: "Блок 5 · Передоплати за банкет", keys: ["channel_subtotal"] },
   { title: "Блок 6 · Підсумки", keys: ["total", "expenses", "collected", "cash_handed_over"] },
 ] as const;
@@ -167,7 +181,7 @@ export function collectionRowsFor(restaurantNames: string[]) {
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
-export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
+export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah", ...EXTRA_EXPENSE_KEYS] as const;
 export function isCalculatedCollectionRow(key: string, restaurantName = "") {
   return key === "block4_subtotal" || key === "turnover_subtotal" || key === "total" || key === "collected" || (key === "turnover" && isCanteenCollection(restaurantName));
 }
@@ -290,9 +304,10 @@ export const collectionSchema = z.object({
   version: z.number().int().min(1).max(2147483646).nullable(),
   amounts: z.record(z.string(), amountSchema).refine(v => Object.keys(v).every(k => COLLECTION_KEY_SET.has(k))),
   note: z.string().trim().max(1000),
+  expenseComments: expenseCommentsSchema.optional(),
   banquetPrepayments: z.array(banquetPrepaymentSchema).max(MAX_BANQUET_PREPAYMENTS).optional(),
 }).strict();
-export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
+export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; expense_comments?: ExpenseComments; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
 export function collectionCell(row: CollectionRow) {
   return "accessibleLabel" in row ? row.accessibleLabel : row.label;
 }

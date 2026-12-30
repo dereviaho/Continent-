@@ -23,6 +23,7 @@ beforeEach(()=>{
     saved(restaurants[0].id,"2026-12-25",{turnover:"1000",service:"0",expenses:"100"}),
     saved(restaurants[2].id,"2026-12-24",{turnover:"9999",canteen_cash_1:"7777",canteen_kitchen_morning:"100",canteen_purchase_ve:"123"}),
   ];
+  reports[0].amounts.extra_expense_1="10";reports[0].expense_comments={extra_expense_1:"Матеріали"};
   reports[0].banquet_prepayments=[{amount:"123.45",banquetDate:"2027-01-02",note:"Зал 1"},{amount:"500",banquetDate:"2027-01-03",note:"Зал 2"}];
   mocks.access.mockResolvedValue({view:true,edit:true});
   mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"owner",restaurantIds:restaurants.map(r=>r.id)});
@@ -48,10 +49,12 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.getCell(2,1).value).toBe("2026-12-23");
   expect(all.getCell(2,2).value).toBe("Happy Grill");
   expect(all.getCell(2,col(all,"Всього після обслуговування")).value).toBe(4900);
-  expect(all.getCell(2,col(all,"Всього (нижній підсумок)")).value).toBe(4400);
+  expect(all.getCell(2,col(all,"Всього (нижній підсумок)")).value).toBe(4390);
   expect(all.getCell(3,col(all,"Всього (нижній підсумок)")).value).toBe(6800);
   expect(all.getCell(3,col(all,"Кальянник")).value).toBeNull();
-  expect(all.getCell(2,col(all,"Всього витрати блоку 4")).value).toBe(500);
+  expect(all.getCell(2,col(all,"Всього витрати блоку 4")).value).toBe(510);
+  expect(all.getCell(2,col(all,"Додаткова витрата 1")).value).toBe(10);
+  expect(all.getCell(2,col(all,"Додаткова витрата 1 · Коментар")).value).toBe("Матеріали");
   expect(all.getCell(3,col(all,"Всього витрати блоку 4")).value).toBe(100);
   expect(all.getCell(4,col(all,"Всього витрати блоку 4")).value).toBeNull();
   expect(all.getCell(2,col(all,"Витрати")).value).toBe(0);

@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_EXPENSE_KEYS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionBlockHeading,COLLECTION_BLOCKS,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,collectionAmountsForDisplay,banquetReportRows, BANQUET_LABELS,isCalculatedCollectionRow} from "@/lib/cash-collection";
+import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_EXPENSE_KEYS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionBlockHeading,COLLECTION_BLOCKS,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,collectionAmountsForDisplay,EXTRA_EXPENSE_KEYS,banquetReportRows, BANQUET_LABELS,isCalculatedCollectionRow} from "@/lib/cash-collection";
 const body={restaurantId:"00000000-0000-4000-8000-000000000001",reportDate:"2026-12-23",version:null,note:"",amounts:{turnover:"12 345,67",collected:"0",expenses:"-10.25"}};
 describe("cash collection",()=>{
  it("preserves reference order and independent amounts",()=>{expect(COLLECTION_ROWS[0].label).toBe("Виторг");expect(new Set(COLLECTION_KEYS).size).toBe(COLLECTION_KEYS.length);expect(collectionSchema.parse(body).amounts).toEqual({turnover:"12345.67",collected:"0",expenses:"-10.25"});});
@@ -11,7 +11,7 @@ describe("simplified restaurant collection",()=>{
  const happy="Happy Grill", kin="Kin Kao", kolyba="Kolyba Hause", rancho="Rancho El Gaucho";
  it("ends at manually recorded cash handed over, while preserving historical values on save",()=>{
    expect(COLLECTION_ROWS.at(-1)?.key).toBe("cash_handed_over");
-   expect(COLLECTION_ROWS).toHaveLength(43);
+   expect(COLLECTION_ROWS).toHaveLength(47);
    expect(collectionSchema.parse({...body,amounts:{ab_50:"99",final_total:"42",minibar:"10"}}).amounts).toEqual({ab_50:"99",final_total:"42",minibar:"10"});
  });
  it("hides only the requested rows for each restaurant, including in combined export",()=>{
@@ -58,7 +58,7 @@ describe("automatic collection totals",()=>{
  const independent=["mono_tov_hall2","mono_fop_hall2","minibar","cork_fee","staff_menu","hotel","house_rent","generator_rent","things","zoo_extra","used_oil","projector_rent","sauna","broken_dishes","expenses","cash_issued_yb"];
  const amounts={turnover:"10 000,55",service:"500.10",...Object.fromEntries(deductions.map(k=>[k,"10"])),...Object.fromEntries(independent.map(k=>[k,"999"])),total:"123"};
  it("subtracts exactly the approved payment and expense rows after service, once",()=>{
-   expect([...COLLECTION_DEDUCTIONS]).toEqual(deductions);
+   expect([...COLLECTION_DEDUCTIONS]).toEqual([...deductions,...EXTRA_EXPENSE_KEYS]);
    const result=collectionAmountsWithTotals(amounts,"Kolyba Hause");
    expect(result.turnover_subtotal).toBe("9500.45");
    expect(result.total).toBe("9300.45");
@@ -134,7 +134,7 @@ it("places the six restaurant blocks in order while preserving restaurant-specif
     expect(rows.slice(0,3)).toEqual(["turnover","service","turnover_subtotal"]);
     expect(rows[3]).toBe(["Happy Grill","Kin Kao"].includes(name)?"staff_menu":"minibar");
     expect(rows.slice(rows.indexOf("card_tov"),rows.indexOf("music"))).toEqual(payments);
-    expect(rows.slice(rows.indexOf("music"))).toEqual(["music","dj","blogger",...(["Happy Grill","Kin Kao"].includes(name)?[]:["nanny"]),"taxi","gardener","freelance_worker","freelance_waiter","purchase","household_purchase",...(name==="Happy Grill"?["hookah"]:[]),"block4_subtotal","channel_subtotal","total","expenses","collected","cash_handed_over"]);
+    expect(rows.slice(rows.indexOf("music"))).toEqual(["music","dj","blogger",...(["Happy Grill","Kin Kao"].includes(name)?[]:["nanny"]),"taxi","gardener","freelance_worker","freelance_waiter","purchase","household_purchase",...(name==="Happy Grill"?["hookah"]:[]),...EXTRA_EXPENSE_KEYS,"block4_subtotal","channel_subtotal","total","expenses","collected","cash_handed_over"]);
     expect(rows.map(k=>collectionBlockHeading(k,[name])).filter(Boolean)).toEqual(COLLECTION_BLOCKS.map(b=>b.title));
   }
   expect(collectionRowsFor(["Їдальня №1"]).every(row=>!collectionBlockHeading(row.key,["Їдальня №1"]))).toBe(true);
@@ -279,4 +279,20 @@ it("preserves actual cash handed over as an independent manual amount",()=>{
   expect(collectionAmountsForDisplay({},"Kin Kao").cash_handed_over).toBeUndefined();
   expect(collectionRowsFor(["Їдальня №1"]).map(r=>r.key)).not.toContain("cash_handed_over");
   expect(collectionRowsFor(["Happy Grill"]).slice(-2).map(r=>r.label)).toEqual(["Итого","Здана готівка в інкасацію"]);
+});
+
+it("four optional expenses and comments are separately saved, summed once and excluded from the canteen",()=>{
+ const input={turnover:"1000",service:"100",taxi:"10",extra_expense_1:"10.25",extra_expense_2:"20",extra_expense_3:"30",extra_expense_4:"40",expenses:"50"};
+ const comments={extra_expense_1:"  Транспорт  ",extra_expense_4:"Ремонт"};
+ const parsed=collectionSchema.parse({...body,amounts:input,expenseComments:comments});
+ expect(parsed.expenseComments).toEqual({extra_expense_1:"Транспорт",extra_expense_4:"Ремонт"});
+ for(const name of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho"]){
+   expect(collectionAmountsForDisplay(input,name)).toMatchObject({block4_subtotal:"110.25",total:"789.75",collected:"739.75"});
+   const keys=collectionRowsFor([name]).map(r=>r.key);
+   expect(keys.slice(keys.indexOf("block4_subtotal")-4,keys.indexOf("block4_subtotal"))).toEqual(EXTRA_EXPENSE_KEYS);
+ }
+ expect(collectionRowsFor(["Їдальня №1"]).some(r=>EXTRA_EXPENSE_KEYS.some(k=>k===r.key))).toBe(false);
+ expect(collectionSchema.safeParse({...body,expenseComments:{unknown:"x"}}).success).toBe(false);
+ expect(collectionSchema.safeParse({...body,expenseComments:{extra_expense_1:"x".repeat(501)}}).success).toBe(false);
+ expect(collectionAmountsForDisplay({},"Happy Grill").block4_subtotal).toBeUndefined();
 });
