@@ -2,7 +2,7 @@ import PdfPrinter from "pdfmake";
 import Decimal from "decimal.js";
 import fonts from "pdfmake/build/vfs_fonts.js";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { amountSchema, collectionAmountsWithTotals, collectionRowsFor, collectionRowAppliesTo, type CollectionReport } from "./cash-collection";
+import { amountSchema, collectionAmountsWithTotals, collectionRowsFor, collectionBlockHeading, collectionRowAppliesTo, type CollectionReport } from "./cash-collection";
 type Restaurant = {id:string; name:string};
 const displayDay = (day:string) => day.split("-").reverse().join(".");
 const money = (value: string | undefined) => {
@@ -32,7 +32,10 @@ export function collectionPdfDefinition(restaurants:Restaurant[],reports:Collect
         ...values.map(text=>({text,alignment:notes?"left" as const:"right" as const,bold:Boolean(style),...(style==="subtotal"?{fillColor:"#edf0f3"}:{})}))]);
     };
     const banquetCount=Math.max(1,...restaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
-    for(const row of collectionRowsFor(restaurants.map(r=>r.name))){
+    const restaurantNames=restaurants.map(r=>r.name);
+    for(const row of collectionRowsFor(restaurantNames)){
+      const heading=collectionBlockHeading(row.key,restaurantNames);
+      if(heading)body.push([{text:heading,colSpan:restaurants.length+1,bold:true,fillColor:"#dce3eb"},...restaurants.map(()=>({text:""}))]);
       if(row.key==="channel_subtotal"){
         for(let i=0;i<banquetCount;i++){
           add("Передоплата за банкет "+(i+1),restaurants.map(r=>money(byRestaurant.get(r.id)?.banquet_prepayments?.[i]?.amount)));
@@ -41,13 +44,14 @@ export function collectionPdfDefinition(restaurants:Restaurant[],reports:Collect
             return entry?[entry.banquetDate?displayDay(entry.banquetDate):"",entry.note].filter(Boolean).join("\n"):"";
           }),undefined,true);
         }
+        continue;
       }
       add(row.label,restaurants.map(r=>collectionRowAppliesTo(row.key,r.name)?money(totals.get(r.id)?.[row.key]):""),"kind" in row?row.kind:undefined);
     }
     if(restaurants.some(r=>byRestaurant.get(r.id)?.note))add("Примітка",restaurants.map(r=>byRestaurant.get(r.id)?.note??""),undefined,true);
     content.push({text:"Інкасація · "+displayDay(day),fontSize:16,bold:true,margin:[0,0,0,6],...(index?{pageBreak:"before" as const}:{})},
       {table:{headerRows:1,widths:[restaurants.length===1?"*":155,...restaurants.map(()=> "*" as const)],body},layout:{
-        paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>restaurants.length>1?0.75:2,paddingBottom:()=>restaurants.length>1?0.75:2,
+        paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>restaurants.length>1?0.25:2,paddingBottom:()=>restaurants.length>1?0.25:2,
         hLineWidth:()=>0.4,vLineWidth:()=>0.4,hLineColor:()=>"#adb5bd",vLineColor:()=>"#adb5bd",
       }});
   }

@@ -57,9 +57,15 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(sheet.getRow(2).values).toEqual([undefined,"",...network.map(r=>r.name)]);
   const values:Record<string,unknown[]>={};
   sheet.eachRow(row=>{const label=row.getCell(1).value;if(typeof label==="string")values[label]=network.map((_,i)=>row.getCell(i+2).value);});
-  expect(sheet.getCell("A5").value).toBe("Всього");
-  expect(Array.from({length:10},(_,i)=>sheet.getCell(i+6,1).value)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ФОП","Нал ТОВ","Б/н Болт","Б/н Глово"]);
-  expect(network.map((_,i)=>sheet.getCell(5,i+2).value)).toEqual([9000,9000,9000,9000]);
+  expect(sheet.getCell("A6").value).toBe("Всього");
+  const labels=Array.from({length:sheet.rowCount},(_,i)=>sheet.getCell(i+1,1).value);
+  expect(labels.filter(label=>typeof label==="string"&&label.startsWith("Блок "))).toHaveLength(6);
+  const paymentStart=labels.indexOf("К/к ТОВ");
+  expect(labels.slice(paymentStart,paymentStart+10)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ТОВ","Нал ФОП","Б/н Болт","Б/н Глово"]);
+  expect(labels.indexOf("Міні бар")).toBeLessThan(paymentStart);
+  expect(labels.indexOf("Музична програма")).toBeGreaterThan(paymentStart);
+  expect(labels.indexOf("Передоплата за банкет 1")).toBeGreaterThan(labels.indexOf("Музична програма"));
+  expect(network.map((_,i)=>sheet.getCell(6,i+2).value)).toEqual([9000,9000,9000,9000]);
   expect(values["Всього"]).toEqual([3720,3720,3620,3620]);
   expect(values["Влад офіс"]).toBeUndefined();
   expect(values["Утро счётчик кухня"]).toBeUndefined();
