@@ -108,6 +108,10 @@ const NO_HOOKAH = new Set(["kinkao","кінкао","кинкао","kolybahause",
 const nameKey = (name: string) => name.toLocaleLowerCase("uk").replace(/[^\p{L}\p{N}]/gu,"");
 const limitedRows = new Set<string>(["minibar", "hotel", "house_rent", "sauna", "nanny"]);
 export const isCanteenCollection = (restaurantName:string) => ["їдальня1","їдальняномер1","столовая1","столоваяномер1"].includes(nameKey(restaurantName));
+/** The default Continent report must never include the independent canteen. */
+export function collectionReportRestaurants<T extends {name:string}>(restaurants:T[], individual:boolean):T[] {
+  return individual ? restaurants : restaurants.filter(r=>!isCanteenCollection(r.name));
+}
 export function collectionRowAppliesTo(key: string, restaurantName: string) {
   if (isCanteenCollection(restaurantName)) return CANTEEN_KEYS.has(key) || key==="canteen_counter";
   if (CANTEEN_ONLY_KEYS.some(k=>k===key)) return false;

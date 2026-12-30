@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, isCanteenCollection, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, isCanteenCollection, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
 import {BanquetReminders,type BanquetReminder} from "@/components/collection/banquet-reminders";
@@ -25,6 +25,8 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const directory=await ((session.role==="hr_editor"||session.role==="collection_editor")?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(directory.error)return <p role="alert">{t("collection.loadError")}</p>;
   const restaurants=(directory.data??[]).filter(r=>session.role!=="restaurant_admin"||session.restaurantIds.includes(r.id));
+  const networkRestaurants=collectionReportRestaurants(restaurants,false);
+  const standaloneRestaurants=restaurants.filter(r=>isCanteenCollection(r.name));
   const reminders=session.role==="hr_editor"?await db.from("collection_banquet_reminders").select("id,restaurant_id,report_date,banquet_date,amount,note").eq("organization_id",session.organizationId).eq("recipient_id",session.id).is("cancelled_at",null).is("read_at",null).order("banquet_date",{ascending:false}).limit(100):{data:[]};
   const chosen=params.restaurant?restaurants.find(r=>r.id===params.restaurant):restaurants.length===1?restaurants[0]:undefined;
   if(params.restaurant&&!chosen)notFound();
@@ -32,7 +34,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   if(reports.error)return <p role="alert">{t("collection.loadError")}</p>;
   const byRestaurant=new Map((reports.data as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
   const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsWithTotals(report.amounts,r.name)] as const]:[];}));
-  const banquetCount=Math.max(1,...restaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
+  const banquetCount=Math.max(1,...networkRestaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments?.length??0));
   const href=(restaurant?:string)=>"/collection?"+new URLSearchParams({day,...(restaurant?{restaurant}:{})});
   const canExport=access.edit&&can(session.role,"exportCollection");
   const exportHref=(format:"pdf"|"xlsx",restaurant?:string)=>"/api/collection/export?"+new URLSearchParams({day,format,...(restaurant?{restaurant}:{})});
@@ -45,8 +47,8 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
       {chosen&&<input type="hidden" name="restaurant" value={chosen.id} />}
       <button className={buttonVariants({variant:"outline"})}>{t("collection.openDay")}</button>
       {chosen&&restaurants.length>1&&<Link className={buttonVariants({variant:"outline"})} href={href()}>{t("collection.all")}</Link>}
-      {access.edit&&can(session.role,"exportCollection")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("xlsx",chosen?.id)} download>{t("collection.exportDay")}</a>:null}
-      {access.edit&&can(session.role,"exportCollection")&&restaurants.length>0?<a className={buttonVariants({variant:"outline"})} href={exportHref("pdf",chosen?.id)} download>{t("collection.exportDayPdf")}</a>:null}
+      {access.edit&&can(session.role,"exportCollection")&&(chosen||networkRestaurants.length>0)?<a className={buttonVariants({variant:"outline"})} href={exportHref("xlsx",chosen?.id)} download>{t("collection.exportDay")}</a>:null}
+      {access.edit&&can(session.role,"exportCollection")&&(chosen||networkRestaurants.length>0)?<a className={buttonVariants({variant:"outline"})} href={exportHref("pdf",chosen?.id)} download>{t("collection.exportDayPdf")}</a>:null}
     </form>
     {access.edit&&can(session.role,"exportCollection")&&restaurants.length>0&&
       <form action="/api/collection/export" method="get" className="rounded-xl border border-line bg-white p-3 space-y-3">
@@ -54,8 +56,9 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
         <div className="flex flex-wrap items-end gap-2">
           <label className="block text-xs text-muted">{t("nav.restaurants")}
             <select name="restaurant" defaultValue={chosen?.id??""} className="mt-1 block h-10 max-w-full rounded-xl border border-line bg-white px-3 text-sm">
-              {restaurants.length>1&&<option value="">{t("collection.all")}</option>}
-              {restaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+              {networkRestaurants.length>0&&restaurants.length>1&&<option value="">Континент · {t("collection.all")}</option>}
+              {networkRestaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+              {standaloneRestaurants.map(r=><option key={r.id} value={r.id}>{r.name} · окремий звіт</option>)}
             </select>
           </label>
           <label className="block text-xs text-muted">{t("common.from")}<input type="date" name="from" defaultValue={day.slice(0,7)+"-01"} required className="mt-1 block h-10 rounded-xl border border-line bg-white px-3 text-sm" /></label>
@@ -75,29 +78,39 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
         {canExport&&<div className="rounded-xl border border-line bg-white p-3 flex flex-wrap gap-2">{reportDownload(chosen.id)}</div>}
       </>:
       <>
+        {standaloneRestaurants.length>0&&<section className="space-y-2">
+          <h2 className="font-semibold">Окремий звіт · Їдальня №1</h2>
+          {standaloneRestaurants.map(r=><div key={r.id} className="rounded-xl border border-line bg-white p-4">
+            <Link href={href(r.id)} className="block hover:underline"><div className="font-semibold">{r.name}</div><p className={cn("mt-1 text-xs",byRestaurant.has(r.id)?"text-down":"text-muted")}>{t(byRestaurant.has(r.id)?"collection.entered":"collection.notEntered")}</p></Link>
+            {canExport&&<div className="mt-3 flex flex-wrap gap-2">{reportDownload(r.id)}<a href={exportHref("xlsx",r.id)} download className={buttonVariants({variant:"outline"})}>Excel</a></div>}
+          </div>)}
+        </section>}
+        {networkRestaurants.length>0&&<>
+        <h2 className="font-semibold">Континент · {t("collection.all")}</h2>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {restaurants.map(r=><div key={r.id} className="rounded-xl border border-line bg-white p-4">
+          {networkRestaurants.map(r=><div key={r.id} className="rounded-xl border border-line bg-white p-4">
             <Link href={href(r.id)} className="block hover:underline"><div className="font-semibold">{r.name}</div><p className={cn("mt-1 text-xs",byRestaurant.has(r.id)?"text-down":"text-muted")}>{t(byRestaurant.has(r.id)?"collection.entered":"collection.notEntered")}</p></Link>
             {canExport&&<div className="mt-3">{reportDownload(r.id)}</div>}
           </div>)}
         </div>
         {canExport&&<div className="flex justify-end">{reportDownload(undefined,true)}</div>}
         <div className="overflow-x-auto rounded-xl border border-line bg-white">
-          <table className="w-full min-w-[650px] border-collapse text-sm"><thead><tr className="bg-canvas"><th className="sticky left-0 min-w-44 border-b border-r border-line bg-canvas p-3 text-left">{t("collection.row")}</th>{restaurants.map(r=><th key={r.id} className="min-w-32 border-b border-r border-line p-3 text-right"><Link href={href(r.id)}>{r.name}</Link></th>)}</tr></thead>
-          <tbody>{collectionRowsFor(restaurants.map(r=>r.name)).map(row=>{
+          <table className="w-full min-w-[650px] border-collapse text-sm"><thead><tr className="bg-canvas"><th className="sticky left-0 min-w-44 border-b border-r border-line bg-canvas p-3 text-left">{t("collection.row")}</th>{networkRestaurants.map(r=><th key={r.id} className="min-w-32 border-b border-r border-line p-3 text-right"><Link href={href(r.id)}>{r.name}</Link></th>)}</tr></thead>
+          <tbody>{collectionRowsFor(networkRestaurants.map(r=>r.name)).map(row=>{
             const kind="kind" in row?row.kind:null;
 
             const bg=kind==="subtotal"?"bg-slate-100":"bg-white";
             return <Fragment key={row.key}>{row.key==="channel_subtotal"&&Array.from({length:banquetCount},(_,index)=><Fragment key={index}>
-              <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquet")} {index+1}</th>{restaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="border-b border-r border-line p-2 text-right">{entry?formatNumber(entry.amount,locale,2):"—"}</td>})}</tr>
-              <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquetDate")} / {t("collection.banquetNote")}</th>{restaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="whitespace-pre-wrap break-words border-b border-r border-line p-2">{entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):"—"}</td>})}</tr>
+              <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquet")} {index+1}</th>{networkRestaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="border-b border-r border-line p-2 text-right">{entry?formatNumber(entry.amount,locale,2):"—"}</td>})}</tr>
+              <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquetDate")} / {t("collection.banquetNote")}</th>{networkRestaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="whitespace-pre-wrap break-words border-b border-r border-line p-2">{entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):"—"}</td>})}</tr>
             </Fragment>)}<tr className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
               <th scope="row" aria-label={collectionCell(row)} className={cn("sticky left-0 border-b border-r border-line p-2 text-left",bg)}>{row.label}</th>
-              {restaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
+              {networkRestaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
             </tr></Fragment>;
           })}</tbody></table>
         </div>
         {canExport&&<div className="flex justify-end">{reportDownload(undefined,true)}</div>}
+        </>}
       </>}
   </div>;
 }

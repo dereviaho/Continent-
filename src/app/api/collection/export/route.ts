@@ -2,7 +2,7 @@ import {getCollectionAccess} from "@/lib/collection-access";
 import ExcelJS from "exceljs";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
 import { collectionPdf } from "@/lib/collection-pdf";
 import { collectionPeriodWorkbook } from "@/lib/collection-workbook";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,7 +25,8 @@ export const GET=apiRoute({capability:"exportCollection"},async(req,{session})=>
   const db=await createClient();
   let q=((session.role==="hr_editor"||session.role==="collection_editor")?createAdminClient():db).from("restaurants").select("id,name").eq("organization_id",session.organizationId).eq("is_archived",false).order("sort_order").order("name");
   if(restaurant)q=q.eq("id",restaurant);
-  const {data:restaurants,error}=await q;if(error)dbError(error);
+  const {data:directory,error}=await q;if(error)dbError(error);
+  const restaurants=collectionReportRestaurants(directory??[],Boolean(restaurant));
   if(!restaurants?.length)throw new ApiError(404,"not_found");
   if(period||all){
     const reports: CollectionReport[]=[];
