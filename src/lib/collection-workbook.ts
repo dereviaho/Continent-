@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import Decimal from "decimal.js";
-import { collectionRowsFor, collectionBlockIndex, isExtraExpense, banquetKind, BANQUET_KINDS, BANQUET_LABELS, amountSchema, collectionRowAppliesTo, collectionAmountsForDisplay, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
+import { collectionRowsFor, collectionBlockIndex, isCommentedCollectionRow, banquetKind, BANQUET_KINDS, BANQUET_LABELS, amountSchema, collectionRowAppliesTo, collectionAmountsForDisplay, collectionCell, isCanteenCollection, isAccountingCollection, type CollectionReport } from "./cash-collection";
 
 type Restaurant = { id: string; name: string };
 const money = "#,##0.00";
@@ -43,7 +43,7 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
     const columns = allRows.flatMap<{key:string;label:string;banquet?:typeof BANQUET_KINDS[number];comment?:boolean}>(row=>{
       if(row.key==="channel_subtotal") return BANQUET_KINDS.map(kind=>({key:row.key,label:BANQUET_LABELS[kind],banquet:kind}));
       const label=row.key==="total"&&!canteen?"Всього (нижній підсумок)":collectionCell(row);
-      return [{key:row.key,label},...(isExtraExpense(row.key)?[{key:row.key,label:row.label+" · Коментар",comment:true}]:[])];
+      return [{key:row.key,label},...(isCommentedCollectionRow(row.key)?[{key:row.key,label:row.label+" · Коментар",comment:true}]:[])];
     });
     const headings=header(sheet, ["Дата","Ресторан",...columns.map(col=>col.label),"Примітка"]);
     if(!canteen){
@@ -85,7 +85,7 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
   for (const restaurant of restaurants) {
     reportSheet(restaurant.name,[restaurant],scoped.filter(r => r.restaurant_id === restaurant.id));
   }
-  if (restaurants.every(r=>isCanteenCollection(r.name))) return book;
+  if (restaurants.every(r=>isCanteenCollection(r.name)||isAccountingCollection(r.name))) return book;
   const banquets = book.addWorksheet(sheetName(book,"Передоплати"), { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
   header(banquets,["Дата звіту","Ресторан","№","Сума","Дата банкету","Примітка","Категорія"]);
   [14,26,8,16,15,40,45].forEach((width,i) => { banquets.getColumn(i+1).width=width; });
