@@ -1,6 +1,6 @@
 import {getCollectionAccess} from "@/lib/collection-access";
 import { apiRoute, ApiError, dbError, parseJson } from "@/lib/api";
-import { collectionSchema, collectionAmountsWithTotals, amountSchema, collectionRowAppliesTo } from "@/lib/cash-collection";
+import { collectionSchema, collectionAmountsWithTotals, amountSchema, collectionRowAppliesTo, CANTEEN_ONLY_KEYS, isCanteenCollection } from "@/lib/cash-collection";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -13,7 +13,8 @@ export const POST = apiRoute({ capability: "manageCollection", rateLimit: { limi
     .eq("id", body.restaurantId).eq("is_archived", false).maybeSingle();
   if (readError) dbError(readError);
   if (!restaurant) throw new ApiError(404, "not_found");
-  if ("vlad_office" in body.amounts&&!collectionRowAppliesTo("vlad_office",restaurant.name))throw new ApiError(422,"validation_error");
+  if (CANTEEN_ONLY_KEYS.some(key=>key in body.amounts&&!collectionRowAppliesTo(key,restaurant.name)))throw new ApiError(422,"validation_error");
+  if (isCanteenCollection(restaurant.name)&&(Object.keys(body.amounts).some(key=>!collectionRowAppliesTo(key,restaurant.name))||body.banquetPrepayments?.length))throw new ApiError(422,"validation_error");
   const calculated = collectionAmountsWithTotals(body.amounts, restaurant.name);
   if (!Object.values(calculated).every(v=>amountSchema.safeParse(v).success)) throw new ApiError(422,"validation_error");
   const values = { amounts: calculated, note: body.note, ...(body.banquetPrepayments === undefined ? {} : { banquet_prepayments: body.banquetPrepayments }) };

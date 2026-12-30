@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, isCanteenCollection, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
 import {BanquetReminders,type BanquetReminder} from "@/components/collection/banquet-reminders";
@@ -68,7 +68,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
           <button type="submit" name="mode" value="all-pdf" formNoValidate className={buttonVariants({variant:"outline"})}>{t("collection.exportAllTimePdf")}</button>
         </div>
       </form>}
-    <p className="text-sm text-muted">{t("collection.manualNote")}</p>
+    {!chosen||!isCanteenCollection(chosen.name)?<p className="text-sm text-muted">{t("collection.manualNote")}</p>:<p className="text-sm text-muted">Всього = виторг − К/К касса 1 − К/К касса 2 − Влад офіс − Глово Б/н − Болт Б/н.</p>}
     {restaurants.length===0?<p>{t("common.noData")}</p>:chosen?
       <>
         <CollectionForm key={chosen.id+day} canEdit={access.edit} organizationId={session.organizationId} restaurantId={chosen.id} restaurantName={chosen.name} reportDate={day} report={byRestaurant.get(chosen.id)??null}/>
