@@ -23,7 +23,7 @@ beforeEach(()=>{
   mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"owner",restaurantIds:restaurants.map(r=>r.id)});
   mocks.from.mockImplementation((table:string)=>{
     let selected:string|undefined;
-    const result=()=>table==="restaurants"?restaurants.filter(r=>!selected||r.id===selected):restaurants.map(r=>({restaurant_id:r.id,amounts:r.name==="Їдальня №1"?{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45",canteen_purchase_kitchen:"50",canteen_purchase_ve:"20",canteen_freelance_staff:"10",canteen_stationery:"5",canteen_cartridge_refill:"4",canteen_household_purchase:"1"}:amounts,note:"",banquet_prepayments:[],version:1,report_date:day}));
+    const result=()=>table==="restaurants"?restaurants.filter(r=>!selected||r.id===selected):restaurants.map(r=>({restaurant_id:r.id,amounts:r.name==="Їдальня №1"?{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45",canteen_purchase_kitchen:"50",canteen_purchase_ve:"20",canteen_freelance_staff:"10",canteen_stationery:"5",canteen_cartridge_refill:"4",canteen_household_purchase:"1"}:amounts,note:"",expense_comments:r.name==="Їдальня №1"?{}:{extra_expense_1:"Транспорт"},banquet_prepayments:[],version:1,report_date:day}));
     const q={
       select:()=>q,order:()=>q,in:()=>q,
       eq:(key:string,value:string)=>{if(key==="id")selected=value;return q;},
@@ -40,7 +40,7 @@ it("recomputes totals server-side on creation and historical edit, ignoring subm
   for(const version of [null,1]){
     const response=await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version,amounts,note:""})}),ctx);
     expect(response.status).toBe(200);
-    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"3720.00",expenses:"999",collected:"2721.00"}}));
+    expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...amounts,turnover_subtotal:"9000.00",total:"3720.00",expenses:"999",collected:"3720.00"}}));
   }
   mocks.access.mockResolvedValue({view:true,edit:false});
   expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version:1,amounts,note:""})}),ctx)).status).toBe(403);
@@ -57,16 +57,16 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(sheet.getRow(2).values).toEqual([undefined,"",...network.map(r=>r.name)]);
   const values:Record<string,unknown[]>={};
   sheet.eachRow(row=>{const label=row.getCell(1).value;if(typeof label==="string")values[label]=network.map((_,i)=>row.getCell(i+2).value);});
-  expect(sheet.getCell("A6").value).toBe("Всього");
+  expect(sheet.getCell("A4").value).toBe("Виторг");
   const labels=Array.from({length:sheet.rowCount},(_,i)=>sheet.getCell(i+1,1).value);
-  expect(labels.filter(label=>typeof label==="string"&&label.startsWith("Блок "))).toHaveLength(6);
+  expect(labels.filter(label=>typeof label==="string"&&label.startsWith("Блок "))).toHaveLength(5);
   const paymentStart=labels.indexOf("К/к ТОВ");
   expect(labels.slice(paymentStart,paymentStart+10)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Гот ТОВ","Гот ФОП","Б/н Болт","Б/н Глово"]);
   expect(labels.indexOf("Міні бар")).toBeLessThan(paymentStart);
   expect(labels.indexOf("Музична програма")).toBeGreaterThan(paymentStart);
-  expect(labels.indexOf("Передоплата за банкет на майбутні місяці")).toBeGreaterThan(labels.indexOf("Музична програма"));
+  expect(labels.indexOf("Передоплата за банкет на майбутні місяці")).toBeLessThan(labels.indexOf("Музична програма"));
   for(const label of ["Передоплата за банкет на цей місяць","Банкет (нал)","Банкет (к/к і МОНО)"])expect(labels).toContain(label);
-  expect(network.map((_,i)=>sheet.getCell(6,i+2).value)).toEqual([9000,9000,9000,9000]);
+  expect(values["Виторг за мінусом банкетів"]).toEqual([10000,10000,10000,10000]);
   expect(values["Всього"]).toEqual([3720,3720,3620,3620]);
   expect(values["Влад офіс"]).toBeUndefined();
   expect(values["Утро счётчик кухня"]).toBeUndefined();
@@ -79,8 +79,9 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(values["Садівник"]).toEqual([50,50,50,50]);
   expect(values["Видача грошей ЮБ"]).toBeUndefined();
   expect(values["Госптовари"]).toEqual([20,20,20,20]);
-  expect(values["Витрати"]).toEqual([999,999,999,999]);
-  expect(values["Итого"]).toEqual([2721,2721,2621,2621]);
+  expect(values["Додаткова витрата 1 · Коментар"]).toEqual(["Транспорт","Транспорт","Транспорт","Транспорт"]);
+  expect(values["Витрати"]).toBeUndefined();
+  expect(values["Итого"]).toEqual([3720,3720,3620,3620]);
   expect(values["Здана готівка в інкасацію"]).toEqual([2000,2000,2000,2000]);
 });
 
@@ -110,5 +111,12 @@ it("saves typed banquet entries independently of payment totals",async()=>{
  const banquetPrepayments=[{kind:"future",amount:"15",banquetDate:"2027-01-02",note:"future"},{kind:"current",amount:"20",banquetDate:day,note:"current"},{kind:"cash",amount:"30",banquetDate:day,note:"cash"},{kind:"card_mono",amount:"40",banquetDate:day,note:"card"}];
  const response=await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version:1,amounts,note:"",banquetPrepayments})}),ctx);
  expect(response.status).toBe(200);
- expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({banquet_prepayments:banquetPrepayments,amounts:expect.objectContaining({total:"3720.00",collected:"2721.00"})}));
+ expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({banquet_prepayments:banquetPrepayments,amounts:expect.objectContaining({total:"3635.00",collected:"3635.00"})}));
+});
+
+it("persists extra expense amount and comment independently and deducts once",async()=>{
+ const payload={restaurantId:restaurants[0].id,reportDate:day,version:1,amounts:{turnover:"1000",extra_expense_1:"20"},note:"",expenseComments:{extra_expense_1:"Транспорт"}};
+ expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify(payload)}),ctx)).status).toBe(200);
+ expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:expect.objectContaining({total:"980.00",collected:"980.00",extra_expense_1:"20"}),expense_comments:{extra_expense_1:"Транспорт"}}));
+ expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...payload,restaurantId:restaurants[4].id,amounts:{}})}),ctx)).status).toBe(422);
 });

@@ -2,7 +2,7 @@ import PdfPrinter from "pdfmake";
 import Decimal from "decimal.js";
 import fonts from "pdfmake/build/vfs_fonts.js";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { amountSchema, collectionAmountsForDisplay, collectionRowsFor, collectionBlockHeading, banquetReportRows, collectionRowAppliesTo, isCanteenCollection, type CollectionReport } from "./cash-collection";
+import { amountSchema, collectionAmountsForDisplay, collectionRowsFor, collectionBlockHeading, isExtraExpense, banquetReportRows, collectionRowAppliesTo, isCanteenCollection, type CollectionReport } from "./cash-collection";
 type Restaurant = {id:string; name:string};
 const displayDay = (day:string) => day.split("-").reverse().join(".");
 const money = (value: string | undefined) => {
@@ -23,7 +23,7 @@ export function collectionPdfDefinition(restaurants:Restaurant[],reports:Collect
     const byRestaurant=byDate.get(day)??new Map<string,CollectionReport>();
     const totals=new Map(restaurants.flatMap(r=>{
       const report=byRestaurant.get(r.id);
-      return report ? [[r.id,collectionAmountsForDisplay(report.amounts,r.name)] as const]:[];
+      return report ? [[r.id,collectionAmountsForDisplay(report.amounts,r.name,report.banquet_prepayments,report.report_date)] as const]:[];
     }));
     const body:TableCell[][]=[
       ["Стаття",...restaurants.map(r=>r.name)].map(text=>({text,bold:true,fillColor:"#dce3eb"})),
@@ -46,18 +46,22 @@ export function collectionPdfDefinition(restaurants:Restaurant[],reports:Collect
         }
         continue;
       }
+      if(isExtraExpense(row.key)){
+        add(row.label,restaurants.map(r=>[money(totals.get(r.id)?.[row.key]),byRestaurant.get(r.id)?.expense_comments?.[row.key]].filter(Boolean).join(" · ")),undefined,true);
+        continue;
+      }
       add(row.label,restaurants.map(r=>collectionRowAppliesTo(row.key,r.name)?money(totals.get(r.id)?.[row.key]):""),"kind" in row?row.kind:undefined);
     }
     if(restaurants.some(r=>byRestaurant.get(r.id)?.note))add("Примітка",restaurants.map(r=>byRestaurant.get(r.id)?.note??""),undefined,true);
     content.push({text:"Інкасація · "+displayDay(day),fontSize:16,bold:true,margin:[0,0,0,6],...(index?{pageBreak:"before" as const}:{})},
       {table:{headerRows:1,widths:[restaurants.length===1?"*":190,...restaurants.map(()=> "*" as const)],body},layout:{
-        paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>restaurants.length>1?0.1:canteen?2:1.25,paddingBottom:()=>restaurants.length>1?0.1:canteen?2:1.25,
+        paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>restaurants.length>1?0.1:canteen?2:0.8,paddingBottom:()=>restaurants.length>1?0.1:canteen?2:0.8,
         hLineWidth:()=>0.4,vLineWidth:()=>0.4,hLineColor:()=>"#adb5bd",vLineColor:()=>"#adb5bd",
       }});
   }
   if(!dates.length)content.push({text:"Інкасація",fontSize:16,bold:true},{text:"Немає збережених звітів."});
-  return {pageSize:"A4",pageOrientation:restaurants.length>1?"landscape":"portrait",pageMargins:[24,24,24,26],
-    defaultStyle:{font:"Roboto",fontSize:restaurants.length>1?7.3:9},content,
+  return {pageSize:"A4",pageOrientation:restaurants.length>1?"landscape":"portrait",pageMargins:canteen?[24,24,24,26]:[20,12,20,20],
+    defaultStyle:{font:"Roboto",fontSize:restaurants.length>1?6.9:9},content,
     footer:(page,pages)=>({text:page+" / "+pages,alignment:"center",fontSize:8,color:"#69717b"})};
 }
 export async function collectionPdf(restaurants:Restaurant[],reports:CollectionReport[],daily?:string):Promise<Buffer>{

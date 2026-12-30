@@ -2,10 +2,25 @@ import { z } from "zod";
 import Decimal from "decimal.js";
 import { validInvoiceExportDay } from "./invoice-export-date";
 
+export const EXTRA_EXPENSE_ROWS = [
+  {key:"extra_expense_1",label:"Додаткова витрата 1"},
+  {key:"extra_expense_2",label:"Додаткова витрата 2"},
+  {key:"extra_expense_3",label:"Додаткова витрата 3"},
+  {key:"extra_expense_4",label:"Додаткова витрата 4"},
+] as const;
+export const EXTRA_EXPENSE_KEYS = EXTRA_EXPENSE_ROWS.map(row=>row.key);
+export function isExtraExpense(key:string) {
+  return EXTRA_EXPENSE_KEYS.some(k=>k===key);
+}
+export const expenseCommentsSchema = z.record(z.string(),z.string().trim().max(500)).refine(v=>Object.keys(v).every(isExtraExpense));
+export type ExpenseComments = z.infer<typeof expenseCommentsSchema>;
+
 // Order and wording follow the visible rows of the submitted reference sheet.
 // Only the owner-approved deductions are used in the calculated totals.
 export const COLLECTION_ROWS = [
   { key: "turnover", label: "Виторг" },
+  { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Банкети" },
+  { key: "turnover_without_banquets", label: "Виторг за мінусом банкетів", kind: "subtotal" },
   { key: "service", label: "Обслуговування" },
   { key: "turnover_subtotal", label: "Всього", kind: "subtotal", accessibleLabel: "Всього після обслуговування" },
   { key: "minibar", label: "Міні бар" },
@@ -42,21 +57,19 @@ export const COLLECTION_ROWS = [
   { key: "purchase", label: "Закупка" },
   { key: "household_purchase", label: "Госптовари" },
   { key: "hookah", label: "Кальянник" },
+  ...EXTRA_EXPENSE_ROWS,
   { key: "block4_subtotal", label: "Всього витрати блоку 4", kind: "subtotal" },
-  { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
   { key: "total", label: "Всього", kind: "total" },
-  { key: "expenses", label: "Витрати", kind: "total" },
   { key: "collected", label: "Итого", kind: "total" },
   { key: "cash_handed_over", label: "Здана готівка в інкасацію", kind: "total" },
 ] as const;
 
 export const COLLECTION_BLOCKS = [
-  { title: "Блок 1 · Виторг", keys: ["turnover", "service", "turnover_subtotal"] },
+  { title: "Блок 1 · Виторг", keys: ["turnover", "channel_subtotal", "turnover_without_banquets", "service", "turnover_subtotal"] },
   { title: "Блок 2 · Додаткові статті", keys: ["minibar", "staff_menu", "things", "hotel", "house_rent", "generator_rent", "zoo_extra", "used_oil", "projector_rent", "sauna", "broken_dishes", "cork_fee"] },
   { title: "Блок 3 · Оплати", keys: ["card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "cash_tov", "cash_fop", "bolt", "glovo"] },
-  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah", "block4_subtotal"] },
-  { title: "Блок 5 · Передоплати за банкет", keys: ["channel_subtotal"] },
-  { title: "Блок 6 · Підсумки", keys: ["total", "expenses", "collected", "cash_handed_over"] },
+  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah", ...EXTRA_EXPENSE_KEYS, "block4_subtotal"] },
+  { title: "Блок 6 · Підсумки", keys: ["total", "collected", "cash_handed_over"] },
 ] as const;
 
 export function collectionBlockIndex(key: string) {
@@ -106,6 +119,7 @@ export const CANTEEN_DEDUCTIONS = ["canteen_card_1","canteen_card_2","vlad_offic
 
 // Keep old keys valid so historical reports cannot be lost by the new form.
 const LEGACY_ROWS = [
+  { key: "expenses", label: "Витрати" },
   { key: "canteen_counter", label: "Счётчик (попередній)" },
   { key: "cash_issued_yb", label: "Видача грошей ЮБ" },
   { key: "mono_tov_hall2", label: "МОНО ТОВ 2-й зал" },
@@ -129,7 +143,7 @@ const LEGACY_ROWS = [
   { key: "final_total", label: "", kind: "total", accessibleLabel: "Останній підсумок" },
 ] as const;
 
-export const COLLECTION_KEYS = [...new Set([...COLLECTION_ROWS, ...CANTEEN_ROWS, ...LEGACY_ROWS].filter(row => row.key !== "block4_subtotal" && !("kind" in row && row.kind === "heading")).map(row => row.key))];
+export const COLLECTION_KEYS = [...new Set([...COLLECTION_ROWS, ...CANTEEN_ROWS, ...LEGACY_ROWS].filter(row => row.key !== "block4_subtotal" && row.key !== "turnover_without_banquets" && !("kind" in row && row.kind === "heading")).map(row => row.key))];
 export const COLLECTION_KEY_SET = new Set<string>(COLLECTION_KEYS);
 export type CollectionAmounts = Record<string, string>;
 export function collectionPermissions(role: string, grant: {can_edit:boolean}|null) {
@@ -167,23 +181,21 @@ export function collectionRowsFor(restaurantNames: string[]) {
 
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
-export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
+export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah", ...EXTRA_EXPENSE_KEYS] as const;
 export function isCalculatedCollectionRow(key: string, restaurantName = "") {
-  return key === "block4_subtotal" || key === "turnover_subtotal" || key === "total" || key === "collected" || (key === "turnover" && isCanteenCollection(restaurantName));
+  return key === "turnover_without_banquets" || key === "block4_subtotal" || key === "turnover_subtotal" || key === "total" || key === "collected" || (key === "turnover" && isCanteenCollection(restaurantName));
 }
 
 /** Preserve all independent amounts, and derive totals only from applicable rows.
  * Blank deductions contribute zero; a blank turnover does not become a zero turnover.
  * Invalid live input suppresses the calculation rather than displaying misleading money.
  */
-export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaurantName: string): CollectionAmounts {
+export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaurantName: string, banquets: BanquetPrepayment[] = [], reportDate = ""): CollectionAmounts {
   const result = {...amounts};
+  delete result.turnover_without_banquets;
   delete result.turnover_subtotal;
   delete result.total;
   delete result.collected;
-  const turnover = amounts.turnover;
-  const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
-  const parsedTurnover = hasTurnover ? amountSchema.safeParse(turnover) : null;
   if (isCanteenCollection(restaurantName)) {
     // Turnover is derived from the eight payment/income rows, not supplied by
     // the client. Meter readings and any historical unrelated fields are ignored.
@@ -212,9 +224,10 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
     result.total = gross.minus(deductions).toFixed(2);
     return result;
   }
+  const netTurnover = turnoverWithoutBanquets(amounts,banquets,reportDate);
   const parsedService = amountSchema.safeParse(amounts.service?.trim() ? amounts.service : "0");
-  if (parsedTurnover?.success && parsedService.success) {
-    result.turnover_subtotal = new Decimal(parsedTurnover.data).minus(parsedService.data).toFixed(2);
+  if (netTurnover !== undefined && parsedService.success) {
+    result.turnover_subtotal = new Decimal(netTurnover).minus(parsedService.data).toFixed(2);
   }
   let deductions = new Decimal(0);
   for (const key of COLLECTION_DEDUCTIONS) {
@@ -226,15 +239,16 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
     deductions = deductions.plus(parsed.data);
   }
   if (result.turnover_subtotal !== undefined) result.total = new Decimal(result.turnover_subtotal).minus(deductions).toFixed(2);
-  const expenses = amountSchema.safeParse(amounts.expenses?.trim() ? amounts.expenses : "0");
-  if (result.total !== undefined && expenses.success) result.collected = new Decimal(result.total).minus(expenses.data).toFixed(2);
+  if (result.total !== undefined) result.collected = result.total;
   return result;
 }
 
 /** Display-only subtotal; never persisted or subtracted a second time. */
-export function collectionAmountsForDisplay(amounts: CollectionAmounts, restaurantName: string): CollectionAmounts {
-  const result = collectionAmountsWithTotals(amounts, restaurantName);
+export function collectionAmountsForDisplay(amounts: CollectionAmounts, restaurantName: string, banquets: BanquetPrepayment[] = [], reportDate = ""): CollectionAmounts {
+  const result = collectionAmountsWithTotals(amounts, restaurantName,banquets,reportDate);
   if (isCanteenCollection(restaurantName)) return result;
+  const netTurnover=turnoverWithoutBanquets(amounts,banquets,reportDate);
+  if(netTurnover!==undefined)result.turnover_without_banquets=netTurnover;
   let subtotal = new Decimal(0);
   let entered = false;
   for (const key of COLLECTION_BLOCKS[3].keys) {
@@ -269,9 +283,23 @@ export type BanquetPrepayment = z.infer<typeof banquetPrepaymentSchema>;
 /** Older records have no type: classify only when their date establishes the month. */
 export function banquetKind(entry: BanquetPrepayment, reportDate: string): BanquetKind | "legacy" {
   if (entry.kind) return entry.kind;
-  if (!entry.banquetDate) return "legacy";
+  if (!entry.banquetDate || !reportDate) return "legacy";
   const month=entry.banquetDate.slice(0,7), reportMonth=reportDate.slice(0,7);
   return month>reportMonth?"future":month===reportMonth?"current":"legacy";
+}
+export function turnoverWithoutBanquets(amounts: CollectionAmounts, banquets: BanquetPrepayment[], reportDate: string) {
+  const turnover=amountSchema.safeParse(amounts.turnover??"");
+  if(!turnover.success)return undefined;
+  let result=new Decimal(turnover.data);
+  for(const entry of banquets){
+    const kind=banquetKind(entry,reportDate);
+    if(kind!=="future"&&kind!=="cash"&&kind!=="card_mono")continue;
+    if(!entry.amount.trim())continue;
+    const parsed=amountSchema.safeParse(entry.amount);
+    if(!parsed.success||new Decimal(parsed.data).lt(0))return undefined;
+    result=result.minus(parsed.data);
+  }
+  return result.toFixed(2);
 }
 export function banquetReportRows(entries: BanquetPrepayment[][], reportDate: string) {
   return ([...BANQUET_KINDS,"legacy"] as const).flatMap(kind=>{
@@ -290,9 +318,10 @@ export const collectionSchema = z.object({
   version: z.number().int().min(1).max(2147483646).nullable(),
   amounts: z.record(z.string(), amountSchema).refine(v => Object.keys(v).every(k => COLLECTION_KEY_SET.has(k))),
   note: z.string().trim().max(1000),
+  expenseComments: expenseCommentsSchema.optional(),
   banquetPrepayments: z.array(banquetPrepaymentSchema).max(MAX_BANQUET_PREPAYMENTS).optional(),
 }).strict();
-export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
+export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; expense_comments?: ExpenseComments; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
 export function collectionCell(row: CollectionRow) {
   return "accessibleLabel" in row ? row.accessibleLabel : row.label;
 }
