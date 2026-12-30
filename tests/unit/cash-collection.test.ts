@@ -192,16 +192,16 @@ it("deducts Влад офіс once only in the canteen and preserves other resta
 it("uses precisely the canteen rows and its own automatic total",()=>{
  const name="Їдальня №1";
  expect(collectionRowsFor([name])).toEqual([...CANTEEN_ROWS]);
- expect(CANTEEN_ROWS.map(row=>row.label)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Счётчик","Всього"]);
+ expect(CANTEEN_ROWS.map(row=>row.label)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
  expect(CANTEEN_DEDUCTIONS).toEqual(["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt"]);
- const input={turnover:"10000",canteen_cash_1:"2000",canteen_cash_2:"500",canteen_card_1:"1500.10",canteen_card_2:"1000",used_oil:"100",vlad_office:"300",glovo:"400",bolt:"200",canteen_counter:"25",total:"999"};
+ const input={turnover:"10000",canteen_cash_1:"2000",canteen_cash_2:"500",canteen_card_1:"1500.10",canteen_card_2:"1000",used_oil:"100",vlad_office:"300",glovo:"400",bolt:"200",canteen_kitchen_morning:"25",canteen_kitchen_evening:"30",canteen_corridor_morning:"50",canteen_corridor_evening:"70",total:"999"};
  expect(collectionAmountsWithTotals(input,name)).toEqual({...input,total:"6599.90"});
  expect(collectionAmountsWithTotals({...input,service:"100",expenses:"200",taxi:"300",collected:"1"},name)).toMatchObject({total:"6599.90",service:"100",expenses:"200"});
  expect(collectionAmountsWithTotals({},name)).toEqual({});
  expect(collectionAmountsWithTotals({turnover:"100",canteen_card_1:"bad"},name).total).toBeUndefined();
  expect(collectionSchema.parse({...body,amounts:input}).amounts).toEqual(input);
  for(const n of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho"]){
-  expect(collectionRowAppliesTo("canteen_counter",n)).toBe(false);
-  expect(collectionAmountsWithTotals({turnover:"100",canteen_card_1:"50",canteen_counter:"100"},n).total).toBe("100.00");
+  expect(collectionRowAppliesTo("canteen_kitchen_morning",n)).toBe(false);
+  expect(collectionAmountsWithTotals({turnover:"100",canteen_card_1:"50",canteen_kitchen_morning:"100"},n).total).toBe("100.00");
  }
 });

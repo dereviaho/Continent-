@@ -60,16 +60,20 @@ export const CANTEEN_ROWS = [
   { key: "vlad_office", label: "Влад офіс" },
   { key: "glovo", label: "Глово Б/н" },
   { key: "bolt", label: "Болт Б/н" },
-  { key: "canteen_counter", label: "Счётчик" },
+  { key: "canteen_kitchen_morning", label: "Утро счётчик кухня" },
+  { key: "canteen_kitchen_evening", label: "Вечер счётчик кухня" },
+  { key: "canteen_corridor_morning", label: "Утро счётчик коридор" },
+  { key: "canteen_corridor_evening", label: "Вечер счётчик коридор" },
   { key: "total", label: "Всього", kind: "total" },
 ] as const;
 type CollectionRow = typeof COLLECTION_ROWS[number] | typeof CANTEEN_ROWS[number];
 const CANTEEN_KEYS = new Set<string>(CANTEEN_ROWS.map(row=>row.key));
-export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","vlad_office"] as const;
+export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","canteen_kitchen_morning","canteen_kitchen_evening","canteen_corridor_morning","canteen_corridor_evening","vlad_office"] as const;
 export const CANTEEN_DEDUCTIONS = ["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt"] as const;
 
 // Keep old keys valid so historical reports cannot be lost by the new form.
 const LEGACY_ROWS = [
+  { key: "canteen_counter", label: "Счётчик (попередній)" },
   { key: "cash_issued_yb", label: "Видача грошей ЮБ" },
   { key: "mono_tov_hall2", label: "МОНО ТОВ 2-й зал" },
   { key: "mono_fop_hall2", label: "МОНО ФОП 2-й зал" },
@@ -105,7 +109,7 @@ const nameKey = (name: string) => name.toLocaleLowerCase("uk").replace(/[^\p{L}\
 const limitedRows = new Set<string>(["minibar", "hotel", "house_rent", "sauna", "nanny"]);
 export const isCanteenCollection = (restaurantName:string) => ["їдальня1","їдальняномер1","столовая1","столоваяномер1"].includes(nameKey(restaurantName));
 export function collectionRowAppliesTo(key: string, restaurantName: string) {
-  if (isCanteenCollection(restaurantName)) return CANTEEN_KEYS.has(key);
+  if (isCanteenCollection(restaurantName)) return CANTEEN_KEYS.has(key) || key==="canteen_counter";
   if (CANTEEN_ONLY_KEYS.some(k=>k===key)) return false;
   if (limitedRows.has(key) && LIMITED_RESTAURANTS.has(nameKey(restaurantName))) return false;
   if (key === "hookah" && NO_HOOKAH.has(nameKey(restaurantName))) return false;
