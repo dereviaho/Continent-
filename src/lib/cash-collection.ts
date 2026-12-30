@@ -27,8 +27,8 @@ export const COLLECTION_ROWS = [
   { key: "mono_fop", label: "Моно ФОП" },
   { key: "bank_tov", label: "Б/н ТОВ" },
   { key: "bank_fop", label: "Б/н ФОП" },
-  { key: "cash_tov", label: "Нал ТОВ" },
-  { key: "cash_fop", label: "Нал ФОП" },
+  { key: "cash_tov", label: "Гот ТОВ" },
+  { key: "cash_fop", label: "Гот ФОП" },
   { key: "bolt", label: "Б/н Болт" },
   { key: "glovo", label: "Б/н Глово" },
   { key: "music", label: "Музична програма" },
@@ -46,7 +46,8 @@ export const COLLECTION_ROWS = [
   { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
   { key: "total", label: "Всього", kind: "total" },
   { key: "expenses", label: "Витрати", kind: "total" },
-  { key: "collected", label: "Здано", kind: "total" },
+  { key: "collected", label: "Итого", kind: "total" },
+  { key: "cash_handed_over", label: "Здана готівка в інкасацію", kind: "total" },
 ] as const;
 
 export const COLLECTION_BLOCKS = [
@@ -55,7 +56,7 @@ export const COLLECTION_BLOCKS = [
   { title: "Блок 3 · Оплати", keys: ["card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "cash_tov", "cash_fop", "bolt", "glovo"] },
   { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah", "block4_subtotal"] },
   { title: "Блок 5 · Передоплати за банкет", keys: ["channel_subtotal"] },
-  { title: "Блок 6 · Підсумки", keys: ["total", "expenses", "collected"] },
+  { title: "Блок 6 · Підсумки", keys: ["total", "expenses", "collected", "cash_handed_over"] },
 ] as const;
 
 export function collectionBlockIndex(key: string) {
