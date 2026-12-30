@@ -21,6 +21,7 @@ beforeEach(()=>{
     saved(restaurants[0].id,"2026-12-23",{turnover:"5000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"0",total:"999"},"Перевірено"),
     saved(restaurants[1].id,"2026-12-24",{turnover:"7000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"13",total:"999"}),
     saved(restaurants[0].id,"2026-12-25",{turnover:"1000",service:"0",expenses:"100"}),
+    saved(restaurants[2].id,"2026-12-24",{turnover:"7777",canteen_kitchen_morning:"100"}),
   ];
   reports[0].banquet_prepayments=[{amount:"123.45",banquetDate:"2027-01-02",note:"Зал 1"},{amount:"500",banquetDate:"2027-01-03",note:"Зал 2"}];
   mocks.access.mockResolvedValue({view:true,edit:true});
@@ -41,7 +42,7 @@ beforeEach(()=>{
 
 it("exports all restaurants in one combined sheet and individual restaurant sheets without fake reports",async()=>{
   const wb=await file(await go("mode=all&from=2026-12-25&to=2026-12-25&restaurant="));
-  expect(wb.worksheets.map(s=>s.name)).toEqual(["Усі звіти","Happy Grill","Kin Kao","Їдальня №1","Передоплати"]);
+  expect(wb.worksheets.map(s=>s.name)).toEqual(["Усі звіти","Happy Grill","Kin Kao","Передоплати"]);
   const all=wb.getWorksheet("Усі звіти")!;
   expect(all.rowCount).toBe(4);
   expect(all.getCell(2,1).value).toBe("2026-12-23");
@@ -54,7 +55,8 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.getCell(3,col(all,"Здано")).value).toBe(6787);
   expect(all.getCell(2,col(all,"Примітка")).value).toBe("Перевірено");
   expect(wb.getWorksheet("Happy Grill")!.rowCount).toBe(3);
-  expect(wb.getWorksheet("Їдальня №1")!.rowCount).toBe(1);
+  expect(wb.getWorksheet("Їдальня №1")).toBeUndefined();
+  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[0].id,restaurants[1].id]);
   const banquets=wb.getWorksheet("Передоплати")!;
   expect(banquets.getRow(2).values).toEqual([undefined,"2026-12-23","Happy Grill",1,123.45,"2027-01-02","Зал 1"]);
   expect(banquets.rowCount).toBe(3);
@@ -101,4 +103,16 @@ it("exports range PDF with the same restaurant and date scoping",async()=>{
  expect(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString()).toBe("%PDF-");
  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[0].id]);
  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","report_date","2026-12-23");
+});
+
+it("exports the canteen separately for a selected date range and all time",async()=>{
+  for(const query of ["mode=all&restaurant="+restaurants[2].id,"mode=period&restaurant="+restaurants[2].id+"&from=2026-12-23&to=2026-12-25"]){
+    const wb=await file(await go(query));
+    expect(wb.worksheets.map(s=>s.name)).toEqual(["Їдальня №1"]);
+    const sheet=wb.worksheets[0];
+    expect(sheet.rowCount).toBe(2);
+    expect(sheet.getCell(2,col(sheet,"Выторг")).value).toBe(7777);
+    expect(sheet.getCell(2,col(sheet,"Утро счётчик кухня")).value).toBe(100);
+  }
+  expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[2].id]);
 });
