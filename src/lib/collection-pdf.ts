@@ -23,7 +23,7 @@ export function collectionPdfDefinition(restaurants:Restaurant[],reports:Collect
     const byRestaurant=byDate.get(day)??new Map<string,CollectionReport>();
     const totals=new Map(restaurants.flatMap(r=>{
       const report=byRestaurant.get(r.id);
-      return report ? [[r.id,collectionAmountsForDisplay(report.amounts,r.name)] as const]:[];
+      return report ? [[r.id,collectionAmountsForDisplay(report.amounts,r.name,report.banquet_prepayments,report.report_date)] as const]:[];
     }));
     const body:TableCell[][]=[
       ["Стаття",...restaurants.map(r=>r.name)].map(text=>({text,bold:true,fillColor:"#dce3eb"})),

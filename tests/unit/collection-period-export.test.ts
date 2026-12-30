@@ -48,8 +48,8 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.rowCount).toBe(4);
   expect(all.getCell(2,1).value).toBe("2026-12-23");
   expect(all.getCell(2,2).value).toBe("Happy Grill");
-  expect(all.getCell(2,col(all,"Всього після обслуговування")).value).toBe(4900);
-  expect(all.getCell(2,col(all,"Всього (нижній підсумок)")).value).toBe(4390);
+  expect(all.getCell(2,col(all,"Всього після обслуговування")).value).toBe(4276.55);
+  expect(all.getCell(2,col(all,"Всього (нижній підсумок)")).value).toBe(3766.55);
   expect(all.getCell(3,col(all,"Всього (нижній підсумок)")).value).toBe(6800);
   expect(all.getCell(3,col(all,"Кальянник")).value).toBeNull();
   expect(all.getCell(2,col(all,"Всього витрати блоку 4")).value).toBe(510);
@@ -57,8 +57,9 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.getCell(2,col(all,"Додаткова витрата 1 · Коментар")).value).toBe("Матеріали");
   expect(all.getCell(3,col(all,"Всього витрати блоку 4")).value).toBe(100);
   expect(all.getCell(4,col(all,"Всього витрати блоку 4")).value).toBeNull();
-  expect(all.getCell(2,col(all,"Витрати")).value).toBe(0);
-  expect(all.getCell(3,col(all,"Итого")).value).toBe(6787);
+  expect(all.getCell(2,col(all,"Виторг за мінусом банкетів")).value).toBe(4376.55);
+  expect(all.getCell(2,col(all,"Передоплата за банкет на майбутні місяці")).value).toBe(623.45);
+  expect(all.getCell(3,col(all,"Итого")).value).toBe(6800);
   expect(all.getCell(3,col(all,"Здана готівка в інкасацію")).value).toBe(6700);
   expect(all.getCell(2,col(all,"Примітка")).value).toBe("Перевірено");
   expect(wb.getWorksheet("Happy Grill")!.rowCount).toBe(3);

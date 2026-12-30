@@ -15,7 +15,14 @@ export const POST = apiRoute({ capability: "manageCollection", rateLimit: { limi
   if (!restaurant) throw new ApiError(404, "not_found");
   if (CANTEEN_ONLY_KEYS.some(key=>key in body.amounts&&!collectionRowAppliesTo(key,restaurant.name)))throw new ApiError(422,"validation_error");
   if (isCanteenCollection(restaurant.name)&&(Object.keys(body.amounts).some(key=>!collectionRowAppliesTo(key,restaurant.name))||body.banquetPrepayments?.length||Object.keys(body.expenseComments??{}).length))throw new ApiError(422,"validation_error");
-  const calculated = collectionAmountsWithTotals(body.amounts, restaurant.name);
+  let banquetEntries=body.banquetPrepayments;
+  if(banquetEntries===undefined&&body.version!==null&&!isCanteenCollection(restaurant.name)){
+    const old=await db.from("cash_collection_reports").select("banquet_prepayments").eq("organization_id",session.organizationId).eq("restaurant_id",body.restaurantId).eq("report_date",body.reportDate).eq("version",body.version).maybeSingle();
+    if(old.error)dbError(old.error);
+    if(!old.data)throw new ApiError(409,"version_conflict");
+    banquetEntries=old.data.banquet_prepayments??[];
+  }
+  const calculated = collectionAmountsWithTotals(body.amounts, restaurant.name,banquetEntries,body.reportDate);
   if (!Object.values(calculated).every(v=>amountSchema.safeParse(v).success)) throw new ApiError(422,"validation_error");
   const values = { amounts: calculated, note: body.note, ...(body.expenseComments === undefined ? {} : {expense_comments:body.expenseComments}), ...(body.banquetPrepayments === undefined ? {} : { banquet_prepayments: body.banquetPrepayments }) };
   const result = body.version === null

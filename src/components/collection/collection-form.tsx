@@ -12,10 +12,10 @@ import { CollectionPhotos } from "./collection-photos";
 export function CollectionForm({ canEdit, organizationId, restaurantId, restaurantName, reportDate, report }: { canEdit: boolean; organizationId: string; restaurantId: string; restaurantName: string; reportDate: string; report: CollectionReport | null }) {
   const { t } = useT(); const router = useRouter();
   const [amounts, setAmounts] = useState(report?.amounts ?? {});
-  const calculated = collectionAmountsForDisplay(amounts, restaurantName);
   const note = report?.note ?? "";
   const [expenseComments,setExpenseComments]=useState<ExpenseComments>(report?.expense_comments??{});
   const [banquets, setBanquets] = useState<BanquetPrepayment[]>(report?.banquet_prepayments ?? []);
+  const calculated = collectionAmountsForDisplay(amounts, restaurantName,banquets,reportDate);
   const [version, setVersion] = useState(report?.version ?? null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
@@ -27,7 +27,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
   };
   async function save(e: React.FormEvent) {
     e.preventDefault(); if(!canEdit)return; setMessage(""); setError(false);
-    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(collectionAmountsWithTotals(amounts, restaurantName)).filter(([,v])=>v.trim()!=="")),note,expenseComments:Object.fromEntries(Object.entries(expenseComments).filter(([,v])=>v.trim())),banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
+    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(collectionAmountsWithTotals(amounts, restaurantName,banquets,reportDate)).filter(([,v])=>v.trim()!=="")),note,expenseComments:Object.fromEntries(Object.entries(expenseComments).filter(([,v])=>v.trim())),banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
     if(!payload.success){setError(true);setMessage(t("collection.invalid"));return;}
     setBusy(true);
     try{

@@ -33,7 +33,7 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
   const reports=restaurants.length?await db.from("cash_collection_reports").select("restaurant_id,report_date,amounts,note,expense_comments,banquet_prepayments,version,updated_at").eq("organization_id",session.organizationId).eq("report_date",day).in("restaurant_id",chosen?[chosen.id]:restaurants.map(r=>r.id)):{data:[],error:null};
   if(reports.error)return <p role="alert">{t("collection.loadError")}</p>;
   const byRestaurant=new Map((reports.data as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
-  const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsForDisplay(report.amounts,r.name)] as const]:[];}));
+  const amounts=new Map(restaurants.flatMap(r=>{const report=byRestaurant.get(r.id);return report?[[r.id,collectionAmountsForDisplay(report.amounts,r.name,report.banquet_prepayments,report.report_date)] as const]:[];}));
   const banquetRows=banquetReportRows(networkRestaurants.map(r=>byRestaurant.get(r.id)?.banquet_prepayments??[]),day);
   const href=(restaurant?:string)=>"/collection?"+new URLSearchParams({day,...(restaurant?{restaurant}:{})});
   const canExport=access.edit&&can(session.role,"exportCollection");

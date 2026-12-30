@@ -12,14 +12,16 @@ it("creates a row-wise PDF with real reports, blanks, calculated totals, and ban
   expect(table[0]).toEqual([expect.objectContaining({text:"Стаття"}),expect.objectContaining({text:"Happy Grill"}),expect.objectContaining({text:"Колиба"})]);
   const find=(label:string)=>table.filter(row=>(row[0] as {text:string}).text===label);
   const labels=table.map(row=>(row[0] as {text:string}).text);
-  expect(labels.filter(label=>label.startsWith("Блок "))).toHaveLength(6);
+  expect(labels.filter(label=>label.startsWith("Блок "))).toHaveLength(5);
+  expect(find("Виторг за мінусом банкетів")[0][1]).toMatchObject({text:"75,00"});
+  expect(labels).not.toContain("Витрати");
   expect(labels.indexOf("Міні бар")).toBeLessThan(labels.indexOf("К/к ТОВ"));
   expect(labels.indexOf("Передоплата за банкет на майбутні місяці")).toBeLessThan(labels.lastIndexOf("Всього"));
 
-  expect(find("Всього").map(row=>(row[1] as {text:string}).text)).toEqual(["90,00","78,00"]);
-  expect(labels[labels.indexOf("Всього витрати блоку 4")+1]).toBe("Блок 5 · Передоплати за банкет");
+  expect(find("Всього").map(row=>(row[1] as {text:string}).text)).toEqual(["65,00","53,00"]);
+  expect(labels[labels.indexOf("Всього витрати блоку 4")+1]).toBe("Блок 6 · Підсумки");
   expect(find("Всього витрати блоку 4")[0][1]).toMatchObject({text:"12,00"});
-  expect(find("Итого")[0]).toEqual([expect.objectContaining({text:"Итого"}),expect.objectContaining({text:"76,00"}),expect.objectContaining({text:""})]);
+  expect(find("Итого")[0]).toEqual([expect.objectContaining({text:"Итого"}),expect.objectContaining({text:"53,00"}),expect.objectContaining({text:""})]);
   expect(find("Здана готівка в інкасацію")[0][1]).toMatchObject({text:"80,00"});
   expect(find("Додаткова витрата 1")[0][1]).toMatchObject({text:"7,00 · Транспорт"});
   expect(find("Дата банкету / Примітка")[0][1]).toMatchObject({text:"02.01.2027\nЗал 1"});
