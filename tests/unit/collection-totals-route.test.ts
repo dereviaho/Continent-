@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({from:mocks.from,rpc
 const names=["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho","Їдальня №1"];
 const restaurants=names.map((name,i)=>({id:"00000000-0000-4000-8000-00000000000"+(i+1),name}));
 const day="2026-12-24";
-const amounts={turnover:"10000",service:"1000",minibar:"500",nanny:"100",taxi:"100",turnover_subtotal:"999",total:"999",expenses:"999",collected:"8040",cash_fop:"5000",mono_tov_hall2:"999",mono_fop_hall2:"999",gardener:"50",freelance_worker:"30",freelance_waiter:"20",cash_issued_yb:"40",purchase:"60",household_purchase:"20"};
+const amounts={turnover:"10000",service:"1000",minibar:"500",nanny:"100",taxi:"100",turnover_subtotal:"999",total:"999",expenses:"999",collected:"8040",cash_handed_over:"2000",cash_fop:"5000",mono_tov_hall2:"999",mono_fop_hall2:"999",gardener:"50",freelance_worker:"30",freelance_waiter:"20",cash_issued_yb:"40",purchase:"60",household_purchase:"20"};
 const ctx={params:Promise.resolve({})};
 const url="https://example.test/api/collection";
 
@@ -61,7 +61,7 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   const labels=Array.from({length:sheet.rowCount},(_,i)=>sheet.getCell(i+1,1).value);
   expect(labels.filter(label=>typeof label==="string"&&label.startsWith("Блок "))).toHaveLength(6);
   const paymentStart=labels.indexOf("К/к ТОВ");
-  expect(labels.slice(paymentStart,paymentStart+10)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ТОВ","Нал ФОП","Б/н Болт","Б/н Глово"]);
+  expect(labels.slice(paymentStart,paymentStart+10)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Гот ТОВ","Гот ФОП","Б/н Болт","Б/н Глово"]);
   expect(labels.indexOf("Міні бар")).toBeLessThan(paymentStart);
   expect(labels.indexOf("Музична програма")).toBeGreaterThan(paymentStart);
   expect(labels.indexOf("Передоплата за банкет на майбутні місяці")).toBeGreaterThan(labels.indexOf("Музична програма"));
@@ -80,7 +80,8 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(values["Видача грошей ЮБ"]).toBeUndefined();
   expect(values["Госптовари"]).toEqual([20,20,20,20]);
   expect(values["Витрати"]).toEqual([999,999,999,999]);
-  expect(values["Здано"]).toEqual([2721,2721,2621,2621]);
+  expect(values["Итого"]).toEqual([2721,2721,2621,2621]);
+  expect(values["Здана готівка в інкасацію"]).toEqual([2000,2000,2000,2000]);
 });
 
 it("exports a daily PDF without persisting historical amounts",async()=>{
@@ -96,6 +97,7 @@ it("saves and exports the exact canteen form without changing other restaurants"
  expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...body.amounts,turnover:"3227.00",total:"1744.00"}}));
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,restaurantId:restaurants[0].id})}),ctx)).status).toBe(422);
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,amounts:{...body.amounts,service:"1"}})}),ctx)).status).toBe(422);
+ expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,amounts:{...body.amounts,cash_handed_over:"1"}})}),ctx)).status).toBe(422);
  const res=await GET(new NextRequest(url+"/export?day="+day+"&restaurant="+restaurants[4].id),ctx);
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await res.arrayBuffer());
  const rows=wb.worksheets[0];expect(rows.rowCount).toBe(22);

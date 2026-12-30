@@ -19,7 +19,7 @@ beforeEach(()=>{
   vi.clearAllMocks();
   reports=[
     saved(restaurants[0].id,"2026-12-23",{turnover:"5000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"0",total:"999"},"Перевірено"),
-    saved(restaurants[1].id,"2026-12-24",{turnover:"7000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"13",total:"999"}),
+    saved(restaurants[1].id,"2026-12-24",{turnover:"7000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"13",total:"999",cash_handed_over:"6700"}),
     saved(restaurants[0].id,"2026-12-25",{turnover:"1000",service:"0",expenses:"100"}),
     saved(restaurants[2].id,"2026-12-24",{turnover:"9999",canteen_cash_1:"7777",canteen_kitchen_morning:"100",canteen_purchase_ve:"123"}),
   ];
@@ -55,7 +55,8 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.getCell(3,col(all,"Всього витрати блоку 4")).value).toBe(100);
   expect(all.getCell(4,col(all,"Всього витрати блоку 4")).value).toBeNull();
   expect(all.getCell(2,col(all,"Витрати")).value).toBe(0);
-  expect(all.getCell(3,col(all,"Здано")).value).toBe(6787);
+  expect(all.getCell(3,col(all,"Итого")).value).toBe(6787);
+  expect(all.getCell(3,col(all,"Здана готівка в інкасацію")).value).toBe(6700);
   expect(all.getCell(2,col(all,"Примітка")).value).toBe("Перевірено");
   expect(wb.getWorksheet("Happy Grill")!.rowCount).toBe(3);
   expect(wb.getWorksheet("Їдальня №1")).toBeUndefined();
