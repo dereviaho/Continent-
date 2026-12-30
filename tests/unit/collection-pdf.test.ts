@@ -22,11 +22,12 @@ it("creates a row-wise PDF with real reports, blanks, calculated totals, and ban
 
 it("exports precisely the canteen row order, counter and net total",async()=>{
  const canteen={id:"c",name:"Їдальня №1"};
- const saved:CollectionReport={...report,restaurant_id:"c",note:"",banquet_prepayments:[],amounts:{turnover:"1000",canteen_cash_1:"500",canteen_cash_2:"100",canteen_card_1:"200",canteen_card_2:"50",used_oil:"60",vlad_office:"20",glovo:"10",bolt:"5",canteen_kitchen_morning:"123",canteen_kitchen_evening:"140",canteen_corridor_morning:"150",canteen_corridor_evening:"200"}};
+ const saved:CollectionReport={...report,restaurant_id:"c",note:"",banquet_prepayments:[],amounts:{turnover:"1000",canteen_cash_1:"500",canteen_cash_2:"100",canteen_card_1:"200",canteen_card_2:"50",used_oil:"60",vlad_office:"20",glovo:"10",bolt:"5",canteen_kitchen_morning:"123",canteen_kitchen_evening:"140",canteen_corridor_morning:"150",canteen_corridor_evening:"200",canteen_purchase_kitchen:"10",canteen_purchase_ve:"20",canteen_freelance_staff:"30",canteen_stationery:"40",canteen_cartridge_refill:"50",canteen_household_purchase:"60"}};
  const def=collectionPdfDefinition([canteen],[saved]);
  const table=(def.content as ContentTable[])[1].table.body;
- expect(table.slice(1).map(row=>(row[0] as {text:string}).text)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
- expect(table.at(-1)?.[1]).toMatchObject({text:"715,00"});
+ expect(table.slice(1).map(row=>(row[0] as {text:string}).text)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","закупка кухня","закупка В.Є.","фриланс персонал","канцтовары","заправка картриджа","закупка хозтовары","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
+ expect(table[1][1]).toMatchObject({text:"945,00"});
+ expect(table.at(-1)?.[1]).toMatchObject({text:"450,00"});
  expect(table.slice(-5,-1).map(row=>(row[1] as {text:string}).text)).toEqual(["123,00","140,00","150,00","200,00"]);
  const bytes=await collectionPdf([canteen],[saved]);expect(bytes.subarray(0,5).toString()).toBe("%PDF-");
 });

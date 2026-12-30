@@ -23,7 +23,7 @@ beforeEach(()=>{
   mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"owner",restaurantIds:restaurants.map(r=>r.id)});
   mocks.from.mockImplementation((table:string)=>{
     let selected:string|undefined;
-    const result=()=>table==="restaurants"?restaurants.filter(r=>!selected||r.id===selected):restaurants.map(r=>({restaurant_id:r.id,amounts:r.name==="Їдальня №1"?{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45"}:amounts,note:"",banquet_prepayments:[],version:1,report_date:day}));
+    const result=()=>table==="restaurants"?restaurants.filter(r=>!selected||r.id===selected):restaurants.map(r=>({restaurant_id:r.id,amounts:r.name==="Їдальня №1"?{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45",canteen_purchase_kitchen:"50",canteen_purchase_ve:"20",canteen_freelance_staff:"10",canteen_stationery:"5",canteen_cartridge_refill:"4",canteen_household_purchase:"1"}:amounts,note:"",banquet_prepayments:[],version:1,report_date:day}));
     const q={
       select:()=>q,order:()=>q,in:()=>q,
       eq:(key:string,value:string)=>{if(key==="id")selected=value;return q;},
@@ -84,14 +84,15 @@ it("exports a daily PDF without persisting historical amounts",async()=>{
 });
 
 it("saves and exports the exact canteen form without changing other restaurants",async()=>{
- const body={restaurantId:restaurants[4].id,reportDate:day,version:null,note:"",amounts:{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45",total:"1"}};
+ const body={restaurantId:restaurants[4].id,reportDate:day,version:null,note:"",amounts:{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45",canteen_purchase_kitchen:"50",canteen_purchase_ve:"20",canteen_freelance_staff:"10",canteen_stationery:"5",canteen_cartridge_refill:"4",canteen_household_purchase:"1",total:"1"}};
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify(body)}),ctx)).status).toBe(200);
- expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...body.amounts,total:"8607.00"}}));
+ expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...body.amounts,turnover:"3227.00",total:"1744.00"}}));
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,restaurantId:restaurants[0].id})}),ctx)).status).toBe(422);
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,amounts:{...body.amounts,service:"1"}})}),ctx)).status).toBe(422);
  const res=await GET(new NextRequest(url+"/export?day="+day+"&restaurant="+restaurants[4].id),ctx);
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await res.arrayBuffer());
- const rows=wb.worksheets[0];expect(rows.rowCount).toBe(16);
- expect(Array.from({length:14},(_,i)=>rows.getCell(i+3,1).value)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
- expect(rows.getCell(16,2).value).toBe(8607);
+ const rows=wb.worksheets[0];expect(rows.rowCount).toBe(22);
+ expect(Array.from({length:20},(_,i)=>rows.getCell(i+3,1).value)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","закупка кухня","закупка В.Є.","фриланс персонал","канцтовары","заправка картриджа","закупка хозтовары","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
+ expect(rows.getCell(3,2).value).toBe(3227);
+ expect(rows.getCell(22,2).value).toBe(1744);
 });
