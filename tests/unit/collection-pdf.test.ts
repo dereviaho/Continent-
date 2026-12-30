@@ -11,6 +11,11 @@ it("creates a row-wise PDF with real reports, blanks, calculated totals, and ban
   const table=(def.content as ContentTable[])[1].table.body;
   expect(table[0]).toEqual([expect.objectContaining({text:"Стаття"}),expect.objectContaining({text:"Happy Grill"}),expect.objectContaining({text:"Колиба"})]);
   const find=(label:string)=>table.filter(row=>(row[0] as {text:string}).text===label);
+  const labels=table.map(row=>(row[0] as {text:string}).text);
+  expect(labels.filter(label=>label.startsWith("Блок "))).toHaveLength(6);
+  expect(labels.indexOf("Міні бар")).toBeLessThan(labels.indexOf("К/к ТОВ"));
+  expect(labels.indexOf("Передоплата за банкет 1")).toBeLessThan(labels.lastIndexOf("Всього"));
+
   expect(find("Всього").map(row=>(row[1] as {text:string}).text)).toEqual(["90,00","85,00"]);
   expect(find("Здано")[0]).toEqual([expect.objectContaining({text:"Здано"}),expect.objectContaining({text:"83,00"}),expect.objectContaining({text:""})]);
   expect(find("Дата банкету / Примітка")[0][1]).toMatchObject({text:"02.01.2027\nЗал 1"});

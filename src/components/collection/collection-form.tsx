@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { api, errorText } from "@/lib/client-api";
-import { collectionRowsFor, collectionCell, collectionSchema, collectionAmountsWithTotals, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, collectionCell, collectionSchema, collectionAmountsWithTotals, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
 import { cn } from "@/lib/utils";
 import { CollectionPhotos } from "./collection-photos";
 
@@ -41,8 +41,10 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
         <thead><tr className="bg-canvas"><th className="w-[52%] border-b border-r border-line p-3 text-left">{t("collection.row")}</th><th className="border-b border-line p-3 text-right">{restaurantName}</th></tr></thead>
         <tbody>{collectionRowsFor([restaurantName]).map(row=>{
           const kind="kind" in row?row.kind:null;
+          const heading=collectionBlockHeading(row.key,[restaurantName]);
 
           return <Fragment key={row.key}>
+          {heading&&<tr className="bg-slate-200"><th colSpan={2} className="px-3 py-2 text-left font-semibold">{heading}</th></tr>}
           {row.key==="channel_subtotal"&&<>
             {banquets.map((entry,index)=><Fragment key={index}>
               <tr className="border-t border-line"><th scope="row" className="px-3 py-2 text-left font-medium">{t("collection.banquet")} {index+1}</th><td className="border-l border-line p-1.5"><Input aria-label={t("collection.banquet")+" "+(index+1)} inputMode="decimal" value={entry.amount} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"amount",e.target.value)} className="text-right" placeholder="—" /></td></tr>
@@ -55,10 +57,10 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
             {canEdit&&<tr><td colSpan={2} className="border-b border-line p-2"><Button type="button" variant="outline" disabled={busy||banquets.length>=MAX_BANQUET_PREPAYMENTS} onClick={()=>setBanquets(old=>[...old,{amount:"",banquetDate:"",note:""}])}>{t("collection.addBanquet")}</Button></td></tr>}
           </>}
           {row.key===CANTEEN_EXPENSE_KEYS[0]&&<tr className="bg-slate-100"><th colSpan={2} className="px-3 py-2 text-left font-semibold">Расходы</th></tr>}
-          <tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
+          {row.key!=="channel_subtotal"&&<tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
             <th scope="row" className="break-words border-b border-r border-line px-3 py-1.5 text-left font-medium" aria-label={collectionCell(row)}>{row.label}</th>
             <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={calculated[row.key]??""} onChange={e=>change(row.key,e.target.value)} readOnly={isCalculatedCollectionRow(row.key,restaurantName)} disabled={busy||!canEdit} className={cn("h-9 text-right tabular",isCalculatedCollectionRow(row.key,restaurantName)&&"bg-slate-100 font-semibold")} placeholder="—" /></td>
-          </tr></Fragment>;
+          </tr>}</Fragment>;
         })}</tbody>
       </table>
     </div>

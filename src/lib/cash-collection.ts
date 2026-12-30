@@ -5,9 +5,21 @@ import { validInvoiceExportDay } from "./invoice-export-date";
 // Order and wording follow the visible rows of the submitted reference sheet.
 // Only the owner-approved deductions are used in the calculated totals.
 export const COLLECTION_ROWS = [
-  { key: "turnover", label: "виторг (к)" },
-  { key: "service", label: "обсл" },
+  { key: "turnover", label: "Виторг" },
+  { key: "service", label: "Обслуговування" },
   { key: "turnover_subtotal", label: "Всього", kind: "subtotal", accessibleLabel: "Всього після обслуговування" },
+  { key: "minibar", label: "Міні бар" },
+  { key: "staff_menu", label: "Штат меню" },
+  { key: "things", label: "Речі" },
+  { key: "hotel", label: "Готель" },
+  { key: "house_rent", label: "Оренда будиночків" },
+  { key: "generator_rent", label: "Оренда генераторів" },
+  { key: "zoo_extra", label: "Додатково ЗОО" },
+  { key: "used_oil", label: "Відпрацьована олія" },
+  { key: "projector_rent", label: "Оренда проектора" },
+  { key: "sauna", label: "Сауна" },
+  { key: "broken_dishes", label: "Бій посуду" },
+  { key: "cork_fee", label: "Корк-фі" },
   { key: "card_tov", label: "К/к ТОВ" },
   { key: "card_fop", label: "К/к ФОП" },
   { key: "vlad_office", label: "Влад офіс" },
@@ -15,38 +27,46 @@ export const COLLECTION_ROWS = [
   { key: "mono_fop", label: "Моно ФОП" },
   { key: "bank_tov", label: "Б/н ТОВ" },
   { key: "bank_fop", label: "Б/н ФОП" },
-  { key: "cash_fop", label: "Нал ФОП" },
   { key: "cash_tov", label: "Нал ТОВ" },
+  { key: "cash_fop", label: "Нал ФОП" },
   { key: "bolt", label: "Б/н Болт" },
   { key: "glovo", label: "Б/н Глово" },
-  { key: "minibar", label: "Міні бар" },
-  { key: "staff_menu", label: "Штат меню" },
-  { key: "things", label: "Речі" },
-  { key: "hotel", label: "Готель" },
-  { key: "house_rent", label: "Оренда будиночків" },
-  { key: "generator_rent", label: "Оренда генератора" },
-  { key: "zoo_extra", label: "Додатково ЗОО" },
-  { key: "used_oil", label: "Відпрацьована олія" },
-  { key: "projector_rent", label: "Оренда проектора" },
-  { key: "sauna", label: "Сауна" },
-  { key: "broken_dishes", label: "Бій посуду" },
-  { key: "cork_fee", label: "Корк-фі" },
-  { key: "hookah", label: "Кальянник" },
   { key: "music", label: "Музична програма" },
-  { key: "blogger", label: "Блогер" },
-  { key: "taxi", label: "Таксі" },
-  { key: "nanny", label: "Няня" },
   { key: "dj", label: "Діджей" },
+  { key: "blogger", label: "Блогер" },
+  { key: "nanny", label: "Няня" },
+  { key: "taxi", label: "Таксі" },
   { key: "gardener", label: "Садівник" },
   { key: "freelance_worker", label: "Фріланс працівник" },
   { key: "freelance_waiter", label: "Фріланс офіціант" },
   { key: "purchase", label: "Закупка" },
   { key: "household_purchase", label: "Госптовари" },
+  { key: "hookah", label: "Кальянник" },
   { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
   { key: "total", label: "Всього", kind: "total" },
   { key: "expenses", label: "Витрати", kind: "total" },
   { key: "collected", label: "Здано", kind: "total" },
 ] as const;
+
+export const COLLECTION_BLOCKS = [
+  { title: "Блок 1 · Виторг", keys: ["turnover", "service", "turnover_subtotal"] },
+  { title: "Блок 2 · Додаткові статті", keys: ["minibar", "staff_menu", "things", "hotel", "house_rent", "generator_rent", "zoo_extra", "used_oil", "projector_rent", "sauna", "broken_dishes", "cork_fee"] },
+  { title: "Блок 3 · Оплати", keys: ["card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "cash_tov", "cash_fop", "bolt", "glovo"] },
+  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah"] },
+  { title: "Блок 5 · Передоплати за банкет", keys: ["channel_subtotal"] },
+  { title: "Блок 6 · Підсумки", keys: ["total", "expenses", "collected"] },
+] as const;
+
+export function collectionBlockIndex(key: string) {
+  return COLLECTION_BLOCKS.findIndex(block => block.keys.some(k => k === key));
+}
+
+/** Headings follow the first applicable row in each restaurant-specific block. */
+export function collectionBlockHeading(key: string, restaurantNames: string[]) {
+  if (!restaurantNames.length || restaurantNames.every(isCanteenCollection)) return undefined;
+  const block = COLLECTION_BLOCKS[collectionBlockIndex(key)];
+  return block && block.keys.find(k => restaurantNames.some(name => !isCanteenCollection(name) && collectionRowAppliesTo(k,name))) === key ? block.title : undefined;
+}
 
 // The canteen uses a distinct cash register layout; never infer a cash register
 // from the historical legal-entity payment fields.

@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { kyivDay, validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, isCanteenCollection, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, collectionRowAppliesTo, collectionCell, collectionAmountsWithTotals, isCanteenCollection, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
 import { formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/common";
 import {BanquetReminders,type BanquetReminder} from "@/components/collection/banquet-reminders";
@@ -100,13 +100,14 @@ export default async function CollectionPage({searchParams}:{searchParams:Promis
             const kind="kind" in row?row.kind:null;
 
             const bg=kind==="subtotal"?"bg-slate-100":"bg-white";
-            return <Fragment key={row.key}>{row.key==="channel_subtotal"&&Array.from({length:banquetCount},(_,index)=><Fragment key={index}>
+            const heading=collectionBlockHeading(row.key,networkRestaurants.map(r=>r.name));
+            return <Fragment key={row.key}>{heading&&<tr className="bg-slate-200"><th colSpan={networkRestaurants.length+1} className="p-2 text-left font-semibold">{heading}</th></tr>}{row.key==="channel_subtotal"&&Array.from({length:banquetCount},(_,index)=><Fragment key={index}>
               <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquet")} {index+1}</th>{networkRestaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="border-b border-r border-line p-2 text-right">{entry?formatNumber(entry.amount,locale,2):"—"}</td>})}</tr>
               <tr><th className="sticky left-0 bg-white border-b border-r border-line p-2 text-left">{t("collection.banquetDate")} / {t("collection.banquetNote")}</th>{networkRestaurants.map(r=>{const entry=byRestaurant.get(r.id)?.banquet_prepayments?.[index];return <td key={r.id} className="whitespace-pre-wrap break-words border-b border-r border-line p-2">{entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):"—"}</td>})}</tr>
-            </Fragment>)}<tr className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
+            </Fragment>)}{row.key!=="channel_subtotal"&&<tr className={cn(bg,kind==="total"&&"font-semibold border-t-2")}>
               <th scope="row" aria-label={collectionCell(row)} className={cn("sticky left-0 border-b border-r border-line p-2 text-left",bg)}>{row.label}</th>
               {networkRestaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return <td key={r.id} className="border-b border-r border-line p-2 text-right tabular">{value===undefined?"—":formatNumber(value,locale,2)}</td>})}
-            </tr></Fragment>;
+            </tr>}</Fragment>;
           })}</tbody></table>
         </div>
         {canExport&&<div className="flex justify-end">{reportDownload(undefined,true)}</div>}

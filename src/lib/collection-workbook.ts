@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
+import { collectionRowsFor, collectionBlockIndex, collectionRowAppliesTo, collectionAmountsWithTotals, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
 
 type Restaurant = { id: string; name: string };
 const money = "#,##0.00";
@@ -37,9 +37,16 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
 
   function reportSheet(title: string, venues: Restaurant[], selectedReports: CollectionReport[]) {
     const sheet = book.addWorksheet(sheetName(book,title), { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
-    const rows = collectionRowsFor(venues.map(r => r.name));
+    const rows = collectionRowsFor(venues.map(r => r.name)).filter(row=>row.key!=="channel_subtotal");
     const labels = rows.map(row => row.key === "total" && !venues.every(r=>isCanteenCollection(r.name)) ? "Всього (нижній підсумок)" : collectionCell(row));
-    header(sheet, ["Дата","Ресторан",...labels,"Примітка"]);
+    const headings=header(sheet, ["Дата","Ресторан",...labels,"Примітка"]);
+    if(!venues.every(r=>isCanteenCollection(r.name))){
+      const colors=["FF37474F","FF51616F","FF365F73","FF705749","FF58566E","FF30483E"];
+      rows.forEach((row,i)=>{
+        const block=collectionBlockIndex(row.key);
+        if(block>=0)headings.getCell(i+3).fill={type:"pattern",pattern:"solid",fgColor:{argb:colors[block]}};
+      });
+    }
     sheet.getColumn(1).width = 14;
     sheet.getColumn(2).width = 26;
     rows.forEach((_,i) => {

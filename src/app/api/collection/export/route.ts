@@ -2,7 +2,7 @@ import {getCollectionAccess} from "@/lib/collection-access";
 import ExcelJS from "exceljs";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionRowAppliesTo, collectionAmountsWithTotals, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, collectionRowAppliesTo, collectionAmountsWithTotals, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
 import { collectionPdf } from "@/lib/collection-pdf";
 import { collectionPeriodWorkbook } from "@/lib/collection-workbook";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -59,13 +59,20 @@ export const GET=apiRoute({capability:"exportCollection"},async(req,{session})=>
   ws.addRow([day]);ws.addRow(["",...restaurants.map(r=>r.name)]);
   ws.getColumn(1).width=38;restaurants.forEach((_,i)=>{ws.getColumn(i+2).width=22;ws.getColumn(i+2).numFmt="#,##0.00";});
   const banquetCount=Math.max(1,...restaurants.map(r=>map.get(r.id)?.banquet_prepayments?.length??0));
-  for(const row of collectionRowsFor(restaurants.map(r=>r.name))){
+  const restaurantNames=restaurants.map(r=>r.name);
+  for(const row of collectionRowsFor(restaurantNames)){
+    const heading=collectionBlockHeading(row.key,restaurantNames);
+    if(heading){
+      const section=ws.addRow([heading]);ws.mergeCells(section.number,1,section.number,restaurants.length+1);
+      section.getCell(1).font={bold:true};section.getCell(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE3EB"}};
+    }
     if(row.key==="channel_subtotal"){
       for(let index=0;index<banquetCount;index++){
         ws.addRow(["Передоплата за банкет "+(index+1),...restaurants.map(r=>{const entry=map.get(r.id)?.banquet_prepayments?.[index];return entry?Number(entry.amount):null;})]);
         const notes=ws.addRow(["Дата банкету / Примітка",...restaurants.map(r=>{const entry=map.get(r.id)?.banquet_prepayments?.[index];return entry?[entry.banquetDate,entry.note].filter(Boolean).join("\n"):null;})]);
         notes.alignment={wrapText:true,vertical:"top"};
       }
+      continue;
     }
     const kind="kind" in row?row.kind:null;
     const current=ws.addRow([row.label,...restaurants.map(r=>{const value=collectionRowAppliesTo(row.key,r.name)?amounts.get(r.id)?.[row.key]:undefined;return value===undefined?null:Number(value);})]);
