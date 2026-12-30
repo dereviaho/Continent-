@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { NextRequest } from "next/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/collection/route";
+import { POST as accountingPOST } from "@/app/api/collection/accounting/route";
 import { GET } from "@/app/api/collection/export/route";
 
 const mocks=vi.hoisted(()=>({from:vi.fn(),write:vi.fn(),getSession:vi.fn(),access:vi.fn()}));
@@ -28,7 +29,7 @@ beforeEach(()=>{
       select:()=>q,order:()=>q,in:()=>q,
       eq:(key:string,value:string)=>{if(key==="id")selected=value;return q;},
       then:(resolve:(v:unknown)=>void)=>resolve({data:result(),error:null}),
-      maybeSingle:async()=>({data:table==="restaurants"?result()[0]:{version:2,updated_at:"synthetic"},error:null}),
+      maybeSingle:async()=>({data:table==="restaurants"?result()[0]:table==="accounting_collection_reports"?{report_date:day,amounts:{accounting_entry_1:"120.5",accounting_entry_2:"4.5"},comments:{accounting_entry_1:"Офис"},version:2,updated_at:"synthetic"}:{version:2,updated_at:"synthetic"},error:null}),
       single:async()=>({data:{version:1,updated_at:"synthetic"},error:null}),
       insert:(data:unknown)=>{mocks.write(data);return q;},
       update:(data:unknown)=>{mocks.write(data);return q;}
@@ -54,7 +55,7 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   await wb.xlsx.load(await res.arrayBuffer());
   const sheet=wb.worksheets[0];
   const network=restaurants.slice(0,4);
-  expect(sheet.getRow(2).values).toEqual([undefined,"",...network.map(r=>r.name)]);
+  expect(sheet.getRow(2).values).toEqual([undefined,"",...network.map(r=>r.name),"Бухгалтерія"]);
   const values:Record<string,unknown[]>={};
   sheet.eachRow(row=>{const label=row.getCell(1).value;if(typeof label==="string")values[label]=network.map((_,i)=>row.getCell(i+2).value);});
   expect(sheet.getCell("A4").value).toBe("Виторг");
@@ -83,6 +84,10 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(values["Витрати"]).toBeUndefined();
   expect(values["Итого"]).toEqual([3720,3720,3620,3620]);
   expect(values["Здана готівка в інкасацію"]).toEqual([2000,2000,2000,2000]);
+  expect(sheet.getCell(labels.indexOf("Внесення 1")+1,6).value).toBe(120.5);
+  expect(sheet.getCell(labels.indexOf("Внесення 1 · Коментар")+1,6).value).toBe("Офис");
+  expect(sheet.getCell(labels.indexOf("Всього бухгалтерія")+1,6).value).toBe(125);
+  expect(values["Внесення 1"]).toEqual([null,null,null,null]);
 });
 
 it("exports a daily PDF without persisting historical amounts",async()=>{
@@ -119,4 +124,27 @@ it("persists extra expense amount and comment independently and deducts once",as
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify(payload)}),ctx)).status).toBe(200);
  expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:expect.objectContaining({total:"980.00",collected:"980.00",extra_expense_1:"20"}),expense_comments:{extra_expense_1:"Транспорт"}}));
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...payload,restaurantId:restaurants[4].id,amounts:{}})}),ctx)).status).toBe(422);
+});
+
+it("allows full collection accountants and HR editors to save an independent accounting report, blocks restaurant admins",async()=>{
+ const body={reportDate:day,version:null,amounts:{accounting_entry_1:"12,50"},comments:{accounting_entry_1:"Офис"}};
+ for(const role of ["owner","accountant","hr_editor","collection_editor"]){
+ mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role,restaurantIds:restaurants.map(r=>r.id)});
+ expect((await accountingPOST(new NextRequest(url+"/accounting",{method:"POST",body:JSON.stringify(body)}),ctx)).status).toBe(200);
+ expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({organization_id:"synthetic-org",report_date:day,amounts:{accounting_entry_1:"12.50"},comments:{accounting_entry_1:"Офис"}}));
+ }
+ mocks.getSession.mockResolvedValue({id:"synthetic-user",organizationId:"synthetic-org",role:"restaurant_admin",restaurantIds:[restaurants[0].id]});
+ expect((await accountingPOST(new NextRequest(url+"/accounting",{method:"POST",body:JSON.stringify(body)}),ctx)).status).toBe(403);
+ expect((await GET(new NextRequest(url+"/export?day="+day+"&restaurant=accounting"),ctx)).status).toBe(403);
+});
+it("exports accounting alone as an independent report",async()=>{
+ const res=await GET(new NextRequest(url+"/export?day="+day+"&restaurant=accounting"),ctx);
+ expect(res.status).toBe(200);
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(await res.arrayBuffer());
+ const sheet=wb.worksheets[0];
+ expect(sheet.getRow(2).values).toEqual([undefined,"","Бухгалтерія"]);
+ expect(sheet.rowCount).toBe(24);
+ expect(sheet.getCell("B4").value).toBe(120.5);
+ expect(sheet.getCell("B5").value).toBe("Офис");
+ expect(sheet.getCell("B24").value).toBe(125);
 });

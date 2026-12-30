@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_EXPENSE_KEYS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionBlockHeading,COLLECTION_BLOCKS,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,collectionAmountsForDisplay,EXTRA_EXPENSE_KEYS,banquetReportRows, BANQUET_LABELS,isCalculatedCollectionRow} from "@/lib/cash-collection";
+import {accountingCollectionTotal,accountingReportSchema,ACCOUNTING_VENUE,ACCOUNTING_ROWS,collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_EXPENSE_KEYS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionBlockHeading,COLLECTION_BLOCKS,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,collectionAmountsForDisplay,EXTRA_EXPENSE_KEYS,banquetReportRows, BANQUET_LABELS,isCalculatedCollectionRow} from "@/lib/cash-collection";
 const body={restaurantId:"00000000-0000-4000-8000-000000000001",reportDate:"2026-12-23",version:null,note:"",amounts:{turnover:"12 345,67",collected:"0",expenses:"-10.25"}};
 describe("cash collection",()=>{
  it("preserves reference order and independent amounts",()=>{expect(COLLECTION_ROWS[0].label).toBe("Виторг");expect(new Set(COLLECTION_KEYS).size).toBe(COLLECTION_KEYS.length);expect(collectionSchema.parse(body).amounts).toEqual({turnover:"12345.67",collected:"0",expenses:"-10.25"});});
@@ -312,4 +312,16 @@ it("deducts only future prepayments, cash banquets and card/MONO banquets, once 
  expect(collectionAmountsForDisplay({canteen_cash_1:"100"},"Їдальня №1",entries,"2026-12-30")).toMatchObject({turnover:"100.00",total:"100.00"});
  expect(collectionAmountsForDisplay({},"Happy Grill",entries,"2026-12-30").turnover_without_banquets).toBeUndefined();
  expect(collectionSchema.safeParse({...body,amounts:{turnover_without_banquets:"1"}}).success).toBe(false);
+});
+
+it("keeps ten independent accounting rows and no restaurant totals",()=>{
+ const rows=collectionRowsFor([ACCOUNTING_VENUE.name]);expect(rows).toHaveLength(11);
+ expect(ACCOUNTING_ROWS).toHaveLength(10);
+ expect(accountingCollectionTotal({accounting_entry_1:"10.20",accounting_entry_10:"2,30"})).toBe("12.50");
+ expect(accountingCollectionTotal({})).toBeUndefined();
+ expect(collectionRowsFor(["Happy Grill"])).not.toContainEqual(ACCOUNTING_ROWS[0]);
+ expect(collectionRowAppliesTo("turnover",ACCOUNTING_VENUE.name)).toBe(false);
+ expect(collectionRowAppliesTo("accounting_entry_1","Happy Grill")).toBe(false);
+ expect(accountingReportSchema.safeParse({reportDate:"2026-12-30",version:null,amounts:{accounting_entry_11:"1"},comments:{}}).success).toBe(false);
+ expect(collectionSchema.safeParse({...body,amounts:{accounting_entry_1:"1"}}).success).toBe(false);
 });

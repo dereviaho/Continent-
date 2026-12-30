@@ -36,16 +36,16 @@ beforeEach(()=>{
       gte:(key:string,value:string)=>{mocks.filters(table,key,value);lower=value;return q;},
       lte:(key:string,value:string)=>{mocks.filters(table,key,value);upper=value;return q;},
       then:(resolve:(data:unknown)=>void)=>resolve({data:restaurants.filter(r=>!selected||r.id===selected),error:null}),
-      range:async(start:number,end:number)=>{mocks.pages(start,end);return {data:reports.filter(r=>selectedIds?.includes(r.restaurant_id)&&(!lower||r.report_date>=lower)&&(!upper||r.report_date<=upper)).slice(start,end+1),error:null};},
+      range:async(start:number,end:number)=>{mocks.pages(start,end);if(table==="accounting_collection_reports")return {data:[{report_date:"2026-12-26",amounts:{accounting_entry_1:"123.45"},comments:{accounting_entry_1:"Каса"},version:1,updated_at:"2026-12-26"}].filter(r=>(!lower||r.report_date>=lower)&&(!upper||r.report_date<=upper)).slice(start,end+1),error:null};return {data:reports.filter(r=>selectedIds?.includes(r.restaurant_id)&&(!lower||r.report_date>=lower)&&(!upper||r.report_date<=upper)).slice(start,end+1),error:null};},
     };return q;
   });
 });
 
 it("exports all restaurants in one combined sheet and individual restaurant sheets without fake reports",async()=>{
   const wb=await file(await go("mode=all&from=2026-12-25&to=2026-12-25&restaurant="));
-  expect(wb.worksheets.map(s=>s.name)).toEqual(["Усі звіти","Happy Grill","Kin Kao","Передоплати"]);
+  expect(wb.worksheets.map(s=>s.name)).toEqual(["Усі звіти","Happy Grill","Kin Kao","Бухгалтерія","Передоплати"]);
   const all=wb.getWorksheet("Усі звіти")!;
-  expect(all.rowCount).toBe(4);
+  expect(all.rowCount).toBe(5);
   expect(all.getCell(2,1).value).toBe("2026-12-23");
   expect(all.getCell(2,2).value).toBe("Happy Grill");
   expect(all.getCell(2,col(all,"Всього після обслуговування")).value).toBe(4276.55);
@@ -65,6 +65,9 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(wb.getWorksheet("Happy Grill")!.rowCount).toBe(3);
   expect(wb.getWorksheet("Їдальня №1")).toBeUndefined();
   expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[0].id,restaurants[1].id]);
+  expect(all.getCell(5,2).value).toBe("Бухгалтерія");
+  expect(all.getCell(5,col(all,"Всього бухгалтерія")).value).toBe(123.45);
+  expect(all.getCell(5,col(all,"Внесення 1 · Коментар")).value).toBe("Каса");
   const banquets=wb.getWorksheet("Передоплати")!;
   expect(banquets.getRow(2).values).toEqual([undefined,"2026-12-23","Happy Grill",1,123.45,"2027-01-02","Зал 1","Передоплата за банкет на майбутні місяці"]);
   expect(banquets.rowCount).toBe(3);
@@ -125,4 +128,11 @@ it("exports the canteen separately for a selected date range and all time",async
     expect(sheet.getCell(2,col(sheet,"Всього")).value).toBe(7654);
   }
   expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[2].id]);
+});
+
+it("exports period accounting without restaurant reports",async()=>{
+ const wb=await file(await go("mode=period&restaurant=accounting&from=2026-12-25&to=2026-12-26"));
+ expect(wb.worksheets.map(s=>s.name)).toEqual(["Бухгалтерія"]);
+ expect(wb.worksheets[0].getCell(2,col(wb.worksheets[0],"Всього бухгалтерія")).value).toBe(123.45);
+ expect(mocks.filters).not.toHaveBeenCalledWith("cash_collection_reports","organization_id",expect.anything());
 });

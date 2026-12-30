@@ -2,7 +2,7 @@ import PdfPrinter from "pdfmake";
 import Decimal from "decimal.js";
 import fonts from "pdfmake/build/vfs_fonts.js";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { amountSchema, collectionAmountsForDisplay, collectionRowsFor, collectionBlockHeading, isExtraExpense, banquetReportRows, collectionRowAppliesTo, isCanteenCollection, type CollectionReport } from "./cash-collection";
+import { amountSchema, collectionAmountsForDisplay, collectionRowsFor, collectionBlockHeading, isCommentedCollectionRow, banquetReportRows, collectionRowAppliesTo, isCanteenCollection, type CollectionReport } from "./cash-collection";
 type Restaurant = {id:string; name:string};
 const displayDay = (day:string) => day.split("-").reverse().join(".");
 const money = (value: string | undefined) => {
@@ -46,7 +46,7 @@ export function collectionPdfDefinition(restaurants:Restaurant[],reports:Collect
         }
         continue;
       }
-      if(isExtraExpense(row.key)){
+      if(isCommentedCollectionRow(row.key)){
         add(row.label,restaurants.map(r=>[money(totals.get(r.id)?.[row.key]),byRestaurant.get(r.id)?.expense_comments?.[row.key]].filter(Boolean).join(" · ")),undefined,true);
         continue;
       }

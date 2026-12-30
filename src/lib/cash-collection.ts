@@ -2,6 +2,25 @@ import { z } from "zod";
 import Decimal from "decimal.js";
 import { validInvoiceExportDay } from "./invoice-export-date";
 
+export const ACCOUNTING_VENUE = {id:"accounting",name:"Бухгалтерія"} as const;
+export const ACCOUNTING_ROWS = Array.from({length:10},(_,i)=>({key:"accounting_entry_"+(i+1),label:"Внесення "+(i+1)}));
+export const ACCOUNTING_TOTAL_ROW = {key:"accounting_total",label:"Всього бухгалтерія",kind:"total"} as const;
+export const isAccountingEntry=(key:string)=>ACCOUNTING_ROWS.some(row=>row.key===key);
+export const isAccountingCollection=(name:string)=>name===ACCOUNTING_VENUE.name;
+export const isCommentedCollectionRow=(key:string)=>isExtraExpense(key)||isAccountingEntry(key);
+export function accountingCollectionAccess(role:string, access:{view:boolean;edit:boolean}) {
+  return role!=="restaurant_admin"&&role!=="market_buyer"?access:{view:false,edit:false};
+}
+export function accountingCollectionTotal(amounts:Record<string,string>){
+  let sum=new Decimal(0),entered=false;
+  for(const row of ACCOUNTING_ROWS){
+    if(!amounts[row.key]?.trim())continue;
+    const parsed=amountSchema.safeParse(amounts[row.key]);
+    if(!parsed.success)return undefined;
+    entered=true;sum=sum.plus(parsed.data);
+  }
+  return entered?sum.toFixed(2):undefined;
+}
 export const EXTRA_EXPENSE_ROWS = [
   {key:"extra_expense_1",label:"Додаткова витрата 1"},
   {key:"extra_expense_2",label:"Додаткова витрата 2"},
@@ -78,7 +97,8 @@ export function collectionBlockIndex(key: string) {
 
 /** Headings follow the first applicable row in each restaurant-specific block. */
 export function collectionBlockHeading(key: string, restaurantNames: string[]) {
-  if (!restaurantNames.length || restaurantNames.every(isCanteenCollection)) return undefined;
+  if(key===ACCOUNTING_ROWS[0].key&&restaurantNames.some(isAccountingCollection))return "Бухгалтерія · Внесення коштів";
+  if (!restaurantNames.length || restaurantNames.every(name=>isCanteenCollection(name)||isAccountingCollection(name))) return undefined;
   const block = COLLECTION_BLOCKS[collectionBlockIndex(key)];
   return block && block.keys.find(k => restaurantNames.some(name => !isCanteenCollection(name) && collectionRowAppliesTo(k,name))) === key ? block.title : undefined;
 }
@@ -111,7 +131,7 @@ export const CANTEEN_ROWS = [
   { key: "canteen_corridor_evening", label: "Вечер счётчик коридор" },
   { key: "total", label: "Всього", kind: "total" },
 ] as const;
-type CollectionRow = typeof COLLECTION_ROWS[number] | typeof CANTEEN_ROWS[number];
+type CollectionRow = typeof COLLECTION_ROWS[number] | typeof CANTEEN_ROWS[number] | typeof ACCOUNTING_ROWS[number] | typeof ACCOUNTING_TOTAL_ROW;
 const CANTEEN_KEYS = new Set<string>(CANTEEN_ROWS.map(row=>row.key));
 export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","canteen_kitchen_morning","canteen_kitchen_evening","canteen_corridor_morning","canteen_corridor_evening","vlad_office",...CANTEEN_EXPENSE_KEYS] as const;
 export const CANTEEN_TURNOVER_ROWS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","used_oil","vlad_office","glovo","bolt"] as const;
@@ -160,6 +180,8 @@ export function collectionReportRestaurants<T extends {name:string}>(restaurants
   return individual ? restaurants : restaurants.filter(r=>!isCanteenCollection(r.name));
 }
 export function collectionRowAppliesTo(key: string, restaurantName: string) {
+  if(isAccountingCollection(restaurantName))return isAccountingEntry(key)||key===ACCOUNTING_TOTAL_ROW.key;
+  if(isAccountingEntry(key)||key===ACCOUNTING_TOTAL_ROW.key)return false;
   if (isCanteenCollection(restaurantName)) return CANTEEN_KEYS.has(key) || key==="canteen_counter";
   if (CANTEEN_ONLY_KEYS.some(k=>k===key)) return false;
   if (limitedRows.has(key) && LIMITED_RESTAURANTS.has(nameKey(restaurantName))) return false;
@@ -168,6 +190,7 @@ export function collectionRowAppliesTo(key: string, restaurantName: string) {
 }
 export function collectionRowsFor(restaurantNames: string[]) {
   if (restaurantNames.length && restaurantNames.every(isCanteenCollection)) return [...CANTEEN_ROWS];
+  if (restaurantNames.length && restaurantNames.every(isAccountingCollection)) return [...ACCOUNTING_ROWS,ACCOUNTING_TOTAL_ROW];
   const rows:CollectionRow[] = COLLECTION_ROWS.filter(row => restaurantNames.some(name => collectionRowAppliesTo(row.key, name)));
   if (restaurantNames.some(isCanteenCollection)) {
     // In a network report, keep the other restaurants' order; canteen-specific
@@ -175,6 +198,7 @@ export function collectionRowsFor(restaurantNames: string[]) {
     const extra = CANTEEN_ROWS.filter(row=>!rows.some(existing=>existing.key===row.key));
     rows.splice(rows.findIndex(row=>row.key==="glovo")+1,0,...extra);
   }
+  if(restaurantNames.some(isAccountingCollection))rows.push(...ACCOUNTING_ROWS,ACCOUNTING_TOTAL_ROW);
   return rows;
 }
 
@@ -245,6 +269,7 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
 
 /** Display-only subtotal; never persisted or subtracted a second time. */
 export function collectionAmountsForDisplay(amounts: CollectionAmounts, restaurantName: string, banquets: BanquetPrepayment[] = [], reportDate = ""): CollectionAmounts {
+  if(isAccountingCollection(restaurantName)){const total=accountingCollectionTotal(amounts);return {...amounts,...(total===undefined?{}:{accounting_total:total})};}
   const result = collectionAmountsWithTotals(amounts, restaurantName,banquets,reportDate);
   if (isCanteenCollection(restaurantName)) return result;
   const netTurnover=turnoverWithoutBanquets(amounts,banquets,reportDate);
@@ -324,4 +349,15 @@ export const collectionSchema = z.object({
 export type CollectionReport = { restaurant_id: string; report_date: string; amounts: CollectionAmounts; note: string; expense_comments?: ExpenseComments; banquet_prepayments: BanquetPrepayment[]; version: number; updated_at: string };
 export function collectionCell(row: CollectionRow) {
   return "accessibleLabel" in row ? row.accessibleLabel : row.label;
+}
+
+export const accountingReportSchema=z.object({
+  reportDate:z.string().refine(validInvoiceExportDay),
+  version:z.number().int().min(1).max(2147483646).nullable(),
+  amounts:z.record(z.string(),amountSchema).refine(v=>Object.keys(v).every(isAccountingEntry)),
+  comments:z.record(z.string(),z.string().trim().max(500)).refine(v=>Object.keys(v).every(isAccountingEntry)),
+}).strict();
+export type AccountingReport = {report_date:string;amounts:Record<string,string>;comments:Record<string,string>;version:number;updated_at:string};
+export function asAccountingCollection(report:AccountingReport):CollectionReport {
+  return {restaurant_id:ACCOUNTING_VENUE.id,report_date:report.report_date,amounts:report.amounts,expense_comments:report.comments,note:"",banquet_prepayments:[],version:report.version,updated_at:report.updated_at};
 }
