@@ -42,6 +42,7 @@ export const COLLECTION_ROWS = [
   { key: "purchase", label: "Закупка" },
   { key: "household_purchase", label: "Госптовари" },
   { key: "hookah", label: "Кальянник" },
+  { key: "block4_subtotal", label: "Всього витрати блоку 4", kind: "subtotal" },
   { key: "channel_subtotal", label: "", kind: "subtotal", accessibleLabel: "Підсумок перед «Всього»" },
   { key: "total", label: "Всього", kind: "total" },
   { key: "expenses", label: "Витрати", kind: "total" },
@@ -52,7 +53,7 @@ export const COLLECTION_BLOCKS = [
   { title: "Блок 1 · Виторг", keys: ["turnover", "service", "turnover_subtotal"] },
   { title: "Блок 2 · Додаткові статті", keys: ["minibar", "staff_menu", "things", "hotel", "house_rent", "generator_rent", "zoo_extra", "used_oil", "projector_rent", "sauna", "broken_dishes", "cork_fee"] },
   { title: "Блок 3 · Оплати", keys: ["card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "cash_tov", "cash_fop", "bolt", "glovo"] },
-  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah"] },
+  { title: "Блок 4 · Витрати", keys: ["music", "dj", "blogger", "nanny", "taxi", "gardener", "freelance_worker", "freelance_waiter", "purchase", "household_purchase", "hookah", "block4_subtotal"] },
   { title: "Блок 5 · Передоплати за банкет", keys: ["channel_subtotal"] },
   { title: "Блок 6 · Підсумки", keys: ["total", "expenses", "collected"] },
 ] as const;
@@ -127,7 +128,7 @@ const LEGACY_ROWS = [
   { key: "final_total", label: "", kind: "total", accessibleLabel: "Останній підсумок" },
 ] as const;
 
-export const COLLECTION_KEYS = [...new Set([...COLLECTION_ROWS, ...CANTEEN_ROWS, ...LEGACY_ROWS].filter(row => !("kind" in row && row.kind === "heading")).map(row => row.key))];
+export const COLLECTION_KEYS = [...new Set([...COLLECTION_ROWS, ...CANTEEN_ROWS, ...LEGACY_ROWS].filter(row => row.key !== "block4_subtotal" && !("kind" in row && row.kind === "heading")).map(row => row.key))];
 export const COLLECTION_KEY_SET = new Set<string>(COLLECTION_KEYS);
 export type CollectionAmounts = Record<string, string>;
 export function collectionPermissions(role: string, grant: {can_edit:boolean}|null) {
@@ -167,7 +168,7 @@ const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").repla
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
 export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
 export function isCalculatedCollectionRow(key: string, restaurantName = "") {
-  return key === "turnover_subtotal" || key === "total" || key === "collected" || (key === "turnover" && isCanteenCollection(restaurantName));
+  return key === "block4_subtotal" || key === "turnover_subtotal" || key === "total" || key === "collected" || (key === "turnover" && isCanteenCollection(restaurantName));
 }
 
 /** Preserve all independent amounts, and derive totals only from applicable rows.
@@ -226,6 +227,25 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
   if (result.turnover_subtotal !== undefined) result.total = new Decimal(result.turnover_subtotal).minus(deductions).toFixed(2);
   const expenses = amountSchema.safeParse(amounts.expenses?.trim() ? amounts.expenses : "0");
   if (result.total !== undefined && expenses.success) result.collected = new Decimal(result.total).minus(expenses.data).toFixed(2);
+  return result;
+}
+
+/** Display-only subtotal; never persisted or subtracted a second time. */
+export function collectionAmountsForDisplay(amounts: CollectionAmounts, restaurantName: string): CollectionAmounts {
+  const result = collectionAmountsWithTotals(amounts, restaurantName);
+  if (isCanteenCollection(restaurantName)) return result;
+  let subtotal = new Decimal(0);
+  let entered = false;
+  for (const key of COLLECTION_BLOCKS[3].keys) {
+    if (key === "block4_subtotal" || !collectionRowAppliesTo(key, restaurantName)) continue;
+    const raw = amounts[key];
+    if (!raw?.trim()) continue;
+    const parsed = amountSchema.safeParse(raw);
+    if (!parsed.success) return result;
+    entered = true;
+    subtotal = subtotal.plus(parsed.data);
+  }
+  if (entered) result.block4_subtotal = subtotal.toFixed(2);
   return result;
 }
 

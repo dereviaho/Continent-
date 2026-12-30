@@ -17,6 +17,8 @@ it("creates a row-wise PDF with real reports, blanks, calculated totals, and ban
   expect(labels.indexOf("Передоплата за банкет 1")).toBeLessThan(labels.lastIndexOf("Всього"));
 
   expect(find("Всього").map(row=>(row[1] as {text:string}).text)).toEqual(["90,00","85,00"]);
+  expect(labels[labels.indexOf("Всього витрати блоку 4")+1]).toBe("Блок 5 · Передоплати за банкет");
+  expect(find("Всього витрати блоку 4")[0][1]).toMatchObject({text:"5,00"});
   expect(find("Здано")[0]).toEqual([expect.objectContaining({text:"Здано"}),expect.objectContaining({text:"83,00"}),expect.objectContaining({text:""})]);
   expect(find("Дата банкету / Примітка")[0][1]).toMatchObject({text:"02.01.2027\nЗал 1"});
   expect(find("Примітка")[0][1]).toMatchObject({text:"Примітка звіту"});

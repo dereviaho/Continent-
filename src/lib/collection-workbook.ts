@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { collectionRowsFor, collectionBlockIndex, collectionRowAppliesTo, collectionAmountsWithTotals, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
+import { collectionRowsFor, collectionBlockIndex, collectionRowAppliesTo, collectionAmountsForDisplay, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
 
 type Restaurant = { id: string; name: string };
 const money = "#,##0.00";
@@ -56,13 +56,13 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
     sheet.getColumn(rows.length+3).width = 40;
     for (const report of selectedReports) {
       const name = names.get(report.restaurant_id)!;
-      const amounts = collectionAmountsWithTotals(report.amounts,name);
+      const amounts = collectionAmountsForDisplay(report.amounts,name);
       const line = sheet.addRow([report.report_date,name,...rows.map(row => {
         const value = collectionRowAppliesTo(row.key,name) ? amounts[row.key] : undefined;
         return value === undefined || value.trim() === "" ? null : Number(value);
       }),report.note || null]);
       line.getCell(rows.length+3).alignment = { wrapText: true };
-      rows.forEach((row,i) => { if (row.key==="total"||row.key==="turnover_subtotal") line.getCell(i+3).font={bold:true}; });
+      rows.forEach((row,i) => { if (row.key==="total"||row.key==="turnover_subtotal"||row.key==="block4_subtotal") line.getCell(i+3).font={bold:true}; });
     }
     sheet.autoFilter = { from: {row:1,column:1}, to: {row:sheet.rowCount,column:rows.length+3} };
   }

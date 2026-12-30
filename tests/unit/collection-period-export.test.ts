@@ -51,6 +51,9 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(all.getCell(2,col(all,"Всього (нижній підсумок)")).value).toBe(4400);
   expect(all.getCell(3,col(all,"Всього (нижній підсумок)")).value).toBe(6800);
   expect(all.getCell(3,col(all,"Кальянник")).value).toBeNull();
+  expect(all.getCell(2,col(all,"Всього витрати блоку 4")).value).toBe(500);
+  expect(all.getCell(3,col(all,"Всього витрати блоку 4")).value).toBe(100);
+  expect(all.getCell(4,col(all,"Всього витрати блоку 4")).value).toBeNull();
   expect(all.getCell(2,col(all,"Витрати")).value).toBe(0);
   expect(all.getCell(3,col(all,"Здано")).value).toBe(6787);
   expect(all.getCell(2,col(all,"Примітка")).value).toBe("Перевірено");

@@ -2,7 +2,7 @@ import {getCollectionAccess} from "@/lib/collection-access";
 import ExcelJS from "exceljs";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { collectionRowsFor, collectionBlockHeading, collectionRowAppliesTo, collectionAmountsWithTotals, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, collectionRowAppliesTo, collectionAmountsForDisplay, collectionReportRestaurants, type CollectionReport } from "@/lib/cash-collection";
 import { collectionPdf } from "@/lib/collection-pdf";
 import { collectionPeriodWorkbook } from "@/lib/collection-workbook";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -54,7 +54,7 @@ export const GET=apiRoute({capability:"exportCollection"},async(req,{session})=>
   if(reportError)dbError(reportError);
   if(pdf)return pdfResponse(await collectionPdf(restaurants,(reports??[]) as CollectionReport[],day),day);
   const map=new Map((reports as CollectionReport[]??[]).map(r=>[r.restaurant_id,r]));
-  const amounts=new Map(restaurants.flatMap(r=>{const report=map.get(r.id);return report?[[r.id,collectionAmountsWithTotals(report.amounts,r.name)] as const]:[];}));
+  const amounts=new Map(restaurants.flatMap(r=>{const report=map.get(r.id);return report?[[r.id,collectionAmountsForDisplay(report.amounts,r.name)] as const]:[];}));
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Інкасація",{views:[{state:"frozen",xSplit:1,ySplit:2}]});
   ws.addRow([day]);ws.addRow(["",...restaurants.map(r=>r.name)]);
   ws.getColumn(1).width=38;restaurants.forEach((_,i)=>{ws.getColumn(i+2).width=22;ws.getColumn(i+2).numFmt="#,##0.00";});
