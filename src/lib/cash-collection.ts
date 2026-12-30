@@ -50,6 +50,15 @@ export const COLLECTION_ROWS = [
 
 // The canteen uses a distinct cash register layout; never infer a cash register
 // from the historical legal-entity payment fields.
+export const CANTEEN_EXPENSE_ROWS = [
+  { key: "canteen_purchase_kitchen", label: "закупка кухня" },
+  { key: "canteen_purchase_ve", label: "закупка В.Є." },
+  { key: "canteen_freelance_staff", label: "фриланс персонал" },
+  { key: "canteen_stationery", label: "канцтовары" },
+  { key: "canteen_cartridge_refill", label: "заправка картриджа" },
+  { key: "canteen_household_purchase", label: "закупка хозтовары" },
+] as const;
+export const CANTEEN_EXPENSE_KEYS = CANTEEN_EXPENSE_ROWS.map(row => row.key);
 export const CANTEEN_ROWS = [
   { key: "turnover", label: "Выторг" },
   { key: "canteen_cash_1", label: "Наличные касса 1" },
@@ -60,6 +69,7 @@ export const CANTEEN_ROWS = [
   { key: "vlad_office", label: "Влад офіс" },
   { key: "glovo", label: "Глово Б/н" },
   { key: "bolt", label: "Болт Б/н" },
+  ...CANTEEN_EXPENSE_ROWS,
   { key: "canteen_kitchen_morning", label: "Утро счётчик кухня" },
   { key: "canteen_kitchen_evening", label: "Вечер счётчик кухня" },
   { key: "canteen_corridor_morning", label: "Утро счётчик коридор" },
@@ -68,9 +78,9 @@ export const CANTEEN_ROWS = [
 ] as const;
 type CollectionRow = typeof COLLECTION_ROWS[number] | typeof CANTEEN_ROWS[number];
 const CANTEEN_KEYS = new Set<string>(CANTEEN_ROWS.map(row=>row.key));
-export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","canteen_kitchen_morning","canteen_kitchen_evening","canteen_corridor_morning","canteen_corridor_evening","vlad_office"] as const;
+export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","canteen_kitchen_morning","canteen_kitchen_evening","canteen_corridor_morning","canteen_corridor_evening","vlad_office",...CANTEEN_EXPENSE_KEYS] as const;
 export const CANTEEN_TURNOVER_ROWS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","used_oil","vlad_office","glovo","bolt"] as const;
-export const CANTEEN_DEDUCTIONS = ["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt"] as const;
+export const CANTEEN_DEDUCTIONS = ["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt",...CANTEEN_EXPENSE_KEYS] as const;
 
 // Keep old keys valid so historical reports cannot be lost by the new form.
 const LEGACY_ROWS = [
@@ -170,6 +180,13 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
     }
     if (!hasIncome) return result;
     result.turnover = gross.toFixed(2);
+    for (const key of CANTEEN_EXPENSE_KEYS) {
+      const raw = amounts[key];
+      if (!raw?.trim()) continue;
+      const parsed = amountSchema.safeParse(raw);
+      if (!parsed.success) return result;
+      deductions = deductions.plus(parsed.data);
+    }
     result.total = gross.minus(deductions).toFixed(2);
     return result;
   }

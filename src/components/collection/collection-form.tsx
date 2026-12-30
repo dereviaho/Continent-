@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { api, errorText } from "@/lib/client-api";
-import { collectionRowsFor, collectionCell, collectionSchema, collectionAmountsWithTotals, isCalculatedCollectionRow, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionCell, collectionSchema, collectionAmountsWithTotals, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
 import { cn } from "@/lib/utils";
 import { CollectionPhotos } from "./collection-photos";
 
@@ -54,6 +54,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
             </Fragment>)}
             {canEdit&&<tr><td colSpan={2} className="border-b border-line p-2"><Button type="button" variant="outline" disabled={busy||banquets.length>=MAX_BANQUET_PREPAYMENTS} onClick={()=>setBanquets(old=>[...old,{amount:"",banquetDate:"",note:""}])}>{t("collection.addBanquet")}</Button></td></tr>}
           </>}
+          {row.key===CANTEEN_EXPENSE_KEYS[0]&&<tr className="bg-slate-100"><th colSpan={2} className="px-3 py-2 text-left font-semibold">Расходы</th></tr>}
           <tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
             <th scope="row" className="break-words border-b border-r border-line px-3 py-1.5 text-left font-medium" aria-label={collectionCell(row)}>{row.label}</th>
             <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={calculated[row.key]??""} onChange={e=>change(row.key,e.target.value)} readOnly={isCalculatedCollectionRow(row.key,restaurantName)} disabled={busy||!canEdit} className={cn("h-9 text-right tabular",isCalculatedCollectionRow(row.key,restaurantName)&&"bg-slate-100 font-semibold")} placeholder="—" /></td>
