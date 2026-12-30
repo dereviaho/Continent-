@@ -14,7 +14,7 @@ it("creates a row-wise PDF with real reports, blanks, calculated totals, and ban
   const labels=table.map(row=>(row[0] as {text:string}).text);
   expect(labels.filter(label=>label.startsWith("Блок "))).toHaveLength(6);
   expect(labels.indexOf("Міні бар")).toBeLessThan(labels.indexOf("К/к ТОВ"));
-  expect(labels.indexOf("Передоплата за банкет 1")).toBeLessThan(labels.lastIndexOf("Всього"));
+  expect(labels.indexOf("Передоплата за банкет на майбутні місяці")).toBeLessThan(labels.lastIndexOf("Всього"));
 
   expect(find("Всього").map(row=>(row[1] as {text:string}).text)).toEqual(["90,00","85,00"]);
   expect(labels[labels.indexOf("Всього витрати блоку 4")+1]).toBe("Блок 5 · Передоплати за банкет");

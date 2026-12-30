@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { api, errorText } from "@/lib/client-api";
-import { collectionRowsFor, collectionBlockHeading, collectionCell, collectionSchema, collectionAmountsWithTotals, collectionAmountsForDisplay, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, collectionCell, collectionSchema, collectionAmountsWithTotals, collectionAmountsForDisplay, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, BANQUET_KINDS, BANQUET_LABELS, banquetKind, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
 import { cn } from "@/lib/utils";
 import { CollectionPhotos } from "./collection-photos";
 
@@ -14,7 +14,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
   const [amounts, setAmounts] = useState(report?.amounts ?? {});
   const calculated = collectionAmountsForDisplay(amounts, restaurantName);
   const note = report?.note ?? "";
-  const [banquets, setBanquets] = useState<BanquetPrepayment[]>(report?.banquet_prepayments?.length ? report.banquet_prepayments : [{amount:"",banquetDate:"",note:""}]);
+  const [banquets, setBanquets] = useState<BanquetPrepayment[]>(report?.banquet_prepayments ?? []);
   const [version, setVersion] = useState(report?.version ?? null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
@@ -46,15 +46,29 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
           return <Fragment key={row.key}>
           {heading&&<tr className="bg-slate-200"><th colSpan={2} className="px-3 py-2 text-left font-semibold">{heading}</th></tr>}
           {row.key==="channel_subtotal"&&<>
-            {banquets.map((entry,index)=><Fragment key={index}>
-              <tr className="border-t border-line"><th scope="row" className="px-3 py-2 text-left font-medium">{t("collection.banquet")} {index+1}</th><td className="border-l border-line p-1.5"><Input aria-label={t("collection.banquet")+" "+(index+1)} inputMode="decimal" value={entry.amount} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"amount",e.target.value)} className="text-right" placeholder="—" /></td></tr>
-              <tr><td colSpan={2} className="border-b border-line p-3 space-y-2">
-                <label className="block text-xs">{t("collection.banquetDate")}<Input type="date" value={entry.banquetDate} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"banquetDate",e.target.value)} className="mt-1" /></label>
-                <label className="block text-xs">{t("collection.banquetNote")}<Textarea value={entry.note} maxLength={500} disabled={busy||!canEdit} onChange={e=>changeBanquet(index,"note",e.target.value)} className="mt-1" /></label>
-                {canEdit&&<Button type="button" variant="ghost" size="sm" disabled={busy||!canEdit} onClick={()=>{setBanquets(old=>old.filter((_,i)=>i!==index));setDirty(true);setMessage("");}}>{t("common.delete")}</Button>}
-              </td></tr>
-            </Fragment>)}
-            {canEdit&&<tr><td colSpan={2} className="border-b border-line p-2"><Button type="button" variant="outline" disabled={busy||banquets.length>=MAX_BANQUET_PREPAYMENTS} onClick={()=>setBanquets(old=>[...old,{amount:"",banquetDate:"",note:""}])}>{t("collection.addBanquet")}</Button></td></tr>}
+            {([...BANQUET_KINDS,"legacy"] as const).map(category=>{
+              const group=banquets.map((entry,index)=>({entry,index})).filter(({entry})=>banquetKind(entry,reportDate)===category);
+              if(category==="legacy"&&!group.length)return null;
+              const lines=group.length?group:[{entry:{kind:category==="legacy"?undefined:category,amount:"",banquetDate:"",note:""},index:-1}];
+              return <Fragment key={category}>{lines.map(({entry,index},number)=>{
+                const label=BANQUET_LABELS[category]+(lines.length>1?" "+(number+1):"");
+                const update=(key:"amount"|"banquetDate"|"note",value:string)=>{
+                  if(index>=0){changeBanquet(index,key,value);return;}
+                  setBanquets(old=>[...old,{...entry,[key]:value}]);setDirty(true);setMessage("");setError(false);
+                };
+                const disabled=busy||!canEdit||(index<0&&banquets.length>=MAX_BANQUET_PREPAYMENTS);
+                return <Fragment key={number}>
+                  <tr className="border-t border-line"><th scope="row" className="px-3 py-2 text-left font-medium">{label}</th><td className="border-l border-line p-1.5"><Input aria-label={label} inputMode="decimal" value={entry.amount} disabled={disabled} onChange={e=>update("amount",e.target.value)} className="text-right" placeholder="—" /></td></tr>
+                  <tr><td colSpan={2} className="border-b border-line p-3 space-y-2">
+                    <label className="block text-xs">{t("collection.banquetDate")}<Input type="date" value={entry.banquetDate} disabled={disabled} onChange={e=>update("banquetDate",e.target.value)} className="mt-1" /></label>
+                    <label className="block text-xs">{t("collection.banquetNote")}<Textarea value={entry.note} maxLength={500} disabled={disabled} onChange={e=>update("note",e.target.value)} className="mt-1" /></label>
+                    {canEdit&&index>=0&&<Button type="button" variant="ghost" size="sm" disabled={busy} onClick={()=>{setBanquets(old=>old.filter((_,i)=>i!==index));setDirty(true);setMessage("");}}>{t("common.delete")}</Button>}
+                  </td></tr>
+                </Fragment>;
+              })}
+              {canEdit&&category!=="legacy"&&group.length>0&&<tr><td colSpan={2} className="border-b border-line p-2"><Button type="button" variant="outline" disabled={busy||banquets.length>=MAX_BANQUET_PREPAYMENTS} onClick={()=>setBanquets(old=>[...old,{kind:category,amount:"",banquetDate:"",note:""}])}>+ {BANQUET_LABELS[category]}</Button></td></tr>}
+              </Fragment>;
+            })}
           </>}
           {row.key===CANTEEN_EXPENSE_KEYS[0]&&<tr className="bg-slate-100"><th colSpan={2} className="px-3 py-2 text-left font-semibold">Расходы</th></tr>}
           {row.key!=="channel_subtotal"&&<tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>

@@ -64,7 +64,8 @@ it("exports calculated numeric totals for each restaurant and calculates collect
   expect(labels.slice(paymentStart,paymentStart+10)).toEqual(["К/к ТОВ","К/к ФОП","Моно ТОВ","Моно ФОП","Б/н ТОВ","Б/н ФОП","Нал ТОВ","Нал ФОП","Б/н Болт","Б/н Глово"]);
   expect(labels.indexOf("Міні бар")).toBeLessThan(paymentStart);
   expect(labels.indexOf("Музична програма")).toBeGreaterThan(paymentStart);
-  expect(labels.indexOf("Передоплата за банкет 1")).toBeGreaterThan(labels.indexOf("Музична програма"));
+  expect(labels.indexOf("Передоплата за банкет на майбутні місяці")).toBeGreaterThan(labels.indexOf("Музична програма"));
+  for(const label of ["Передоплата за банкет на цей місяць","Банкет (нал)","Банкет (к/к і МОНО)"])expect(labels).toContain(label);
   expect(network.map((_,i)=>sheet.getCell(6,i+2).value)).toEqual([9000,9000,9000,9000]);
   expect(values["Всього"]).toEqual([3720,3720,3620,3620]);
   expect(values["Влад офіс"]).toBeUndefined();
@@ -101,4 +102,11 @@ it("saves and exports the exact canteen form without changing other restaurants"
  expect(Array.from({length:20},(_,i)=>rows.getCell(i+3,1).value)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","закупка кухня","закупка В.Є.","фриланс персонал","канцтовары","заправка картриджа","закупка хозтовары","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
  expect(rows.getCell(3,2).value).toBe(3227);
  expect(rows.getCell(22,2).value).toBe(1744);
+});
+
+it("saves typed banquet entries independently of payment totals",async()=>{
+ const banquetPrepayments=[{kind:"future",amount:"15",banquetDate:"2027-01-02",note:"future"},{kind:"current",amount:"20",banquetDate:day,note:"current"},{kind:"cash",amount:"30",banquetDate:day,note:"cash"},{kind:"card_mono",amount:"40",banquetDate:day,note:"card"}];
+ const response=await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({restaurantId:restaurants[0].id,reportDate:day,version:1,amounts,note:"",banquetPrepayments})}),ctx);
+ expect(response.status).toBe(200);
+ expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({banquet_prepayments:banquetPrepayments,amounts:expect.objectContaining({total:"3720.00",collected:"2721.00"})}));
 });

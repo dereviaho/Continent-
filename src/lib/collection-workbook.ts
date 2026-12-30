@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { collectionRowsFor, collectionBlockIndex, collectionRowAppliesTo, collectionAmountsForDisplay, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
+import { collectionRowsFor, collectionBlockIndex, banquetKind, BANQUET_LABELS, collectionRowAppliesTo, collectionAmountsForDisplay, collectionCell, isCanteenCollection, type CollectionReport } from "./cash-collection";
 
 type Restaurant = { id: string; name: string };
 const money = "#,##0.00";
@@ -73,15 +73,15 @@ export function collectionPeriodWorkbook(restaurants: Restaurant[], reports: Col
   }
   if (restaurants.every(r=>isCanteenCollection(r.name))) return book;
   const banquets = book.addWorksheet(sheetName(book,"Передоплати"), { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
-  header(banquets,["Дата звіту","Ресторан","№","Сума","Дата банкету","Примітка"]);
-  [14,26,8,16,15,40].forEach((width,i) => { banquets.getColumn(i+1).width=width; });
+  header(banquets,["Дата звіту","Ресторан","№","Сума","Дата банкету","Примітка","Категорія"]);
+  [14,26,8,16,15,40,45].forEach((width,i) => { banquets.getColumn(i+1).width=width; });
   banquets.getColumn(4).numFmt=money;
   for (const report of scoped) {
     (report.banquet_prepayments??[]).forEach((entry,index) => {
-      const line=banquets.addRow([report.report_date,names.get(report.restaurant_id),index+1,Number(entry.amount),entry.banquetDate||null,entry.note||null]);
+      const line=banquets.addRow([report.report_date,names.get(report.restaurant_id),index+1,Number(entry.amount),entry.banquetDate||null,entry.note||null,BANQUET_LABELS[banquetKind(entry,report.report_date)]]);
       line.getCell(6).alignment={wrapText:true};
     });
   }
-  banquets.autoFilter = { from:{row:1,column:1}, to:{row:banquets.rowCount,column:6} };
+  banquets.autoFilter = { from:{row:1,column:1}, to:{row:banquets.rowCount,column:7} };
   return book;
 }
