@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { api, errorText } from "@/lib/client-api";
-import { collectionRowsFor, collectionBlockHeading, collectionCell, collectionSchema, collectionAmountsWithTotals, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
+import { collectionRowsFor, collectionBlockHeading, collectionCell, collectionSchema, collectionAmountsWithTotals, collectionAmountsForDisplay, isCalculatedCollectionRow, CANTEEN_EXPENSE_KEYS, MAX_BANQUET_PREPAYMENTS, type BanquetPrepayment, type CollectionReport } from "@/lib/cash-collection";
 import { cn } from "@/lib/utils";
 import { CollectionPhotos } from "./collection-photos";
 
 export function CollectionForm({ canEdit, organizationId, restaurantId, restaurantName, reportDate, report }: { canEdit: boolean; organizationId: string; restaurantId: string; restaurantName: string; reportDate: string; report: CollectionReport | null }) {
   const { t } = useT(); const router = useRouter();
   const [amounts, setAmounts] = useState(report?.amounts ?? {});
-  const calculated = collectionAmountsWithTotals(amounts, restaurantName);
+  const calculated = collectionAmountsForDisplay(amounts, restaurantName);
   const note = report?.note ?? "";
   const [banquets, setBanquets] = useState<BanquetPrepayment[]>(report?.banquet_prepayments?.length ? report.banquet_prepayments : [{amount:"",banquetDate:"",note:""}]);
   const [version, setVersion] = useState(report?.version ?? null);
@@ -26,7 +26,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
   };
   async function save(e: React.FormEvent) {
     e.preventDefault(); if(!canEdit)return; setMessage(""); setError(false);
-    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(calculated).filter(([,v])=>v.trim()!=="")),note,banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
+    const payload=collectionSchema.safeParse({restaurantId, reportDate, version, amounts:Object.fromEntries(Object.entries(collectionAmountsWithTotals(amounts, restaurantName)).filter(([,v])=>v.trim()!=="")),note,banquetPrepayments:banquets.filter(b=>b.amount.trim()||b.banquetDate||b.note.trim())});
     if(!payload.success){setError(true);setMessage(t("collection.invalid"));return;}
     setBusy(true);
     try{
