@@ -18,7 +18,7 @@ export function BanquetReminders({reminders,names,today}:{reminders:BanquetRemin
   {reminders.map(r=><article key={r.id} className="rounded-lg bg-white border border-amber-200 p-3 space-y-1">
    <div className="font-semibold">{r.banquet_date===today?"Сьогодні банкет":"Банкет "+date(r.banquet_date)} · {names[r.restaurant_id]??"Ресторан"}</div>
    <div className="text-sm">Дата банкету: {date(r.banquet_date)}</div>
-   <div className="text-sm">Передоплата внесена {date(r.report_date)}: <strong>{Number(r.amount).toLocaleString("uk-UA",{minimumFractionDigits:2,maximumFractionDigits:2})} грн</strong></div>
+   <div className="text-sm">Запис про банкет внесено {date(r.report_date)}: <strong>{Number(r.amount).toLocaleString("uk-UA",{minimumFractionDigits:2,maximumFractionDigits:2})} грн</strong></div>
    {r.note&&<p className="whitespace-pre-wrap text-sm text-muted">{r.note}</p>}
    <div className="flex flex-wrap items-center justify-between gap-2"><Link href={"/collection?day="+r.report_date+"&restaurant="+r.restaurant_id} className="text-sm text-blue-700 underline">Відкрити інкасацію</Link><button className="rounded-lg border border-line px-3 py-2 text-sm disabled:opacity-50" disabled={busy!==null} onClick={()=>read(r.id)}>Прочитано</button></div>
   </article>)}

@@ -249,12 +249,39 @@ export function collectionAmountsForDisplay(amounts: CollectionAmounts, restaura
   return result;
 }
 
+export const BANQUET_KINDS = ["future","current","cash","card_mono"] as const;
+export type BanquetKind = typeof BANQUET_KINDS[number];
+export const BANQUET_LABELS = {
+  future: "Передоплата за банкет на майбутні місяці",
+  current: "Передоплата за банкет на цей місяць",
+  cash: "Банкет (нал)",
+  card_mono: "Банкет (к/к і МОНО)",
+  legacy: "Передоплата за банкет (попередній запис)",
+} as const;
 export const banquetPrepaymentSchema = z.object({
+  kind: z.enum(BANQUET_KINDS).optional(),
   amount: amountSchema.refine(v => Number(v) > 0),
   banquetDate: z.string().refine(v => v === "" || validInvoiceExportDay(v)),
   note: z.string().trim().max(500),
 }).strict();
 export type BanquetPrepayment = z.infer<typeof banquetPrepaymentSchema>;
+/** Older records have no type: classify only when their date establishes the month. */
+export function banquetKind(entry: BanquetPrepayment, reportDate: string): BanquetKind | "legacy" {
+  if (entry.kind) return entry.kind;
+  if (!entry.banquetDate) return "legacy";
+  const month=entry.banquetDate.slice(0,7), reportMonth=reportDate.slice(0,7);
+  return month>reportMonth?"future":month===reportMonth?"current":"legacy";
+}
+export function banquetReportRows(entries: BanquetPrepayment[][], reportDate: string) {
+  return ([...BANQUET_KINDS,"legacy"] as const).flatMap(kind=>{
+    const groups=entries.map(list=>list.filter(entry=>banquetKind(entry,reportDate)===kind));
+    const count=Math.max(kind==="legacy"?0:1,...groups.map(group=>group.length));
+    return Array.from({length:count},(_,i)=>({
+      label:BANQUET_LABELS[kind]+(count>1?" "+(i+1):""),
+      entries:groups.map(group=>group[i]),
+    }));
+  });
+}
 export const MAX_BANQUET_PREPAYMENTS = 50;
 export const collectionSchema = z.object({
   restaurantId: z.string().uuid(),

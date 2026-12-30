@@ -61,7 +61,7 @@ it("exports all restaurants in one combined sheet and individual restaurant shee
   expect(wb.getWorksheet("Їдальня №1")).toBeUndefined();
   expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","restaurant_id",[restaurants[0].id,restaurants[1].id]);
   const banquets=wb.getWorksheet("Передоплати")!;
-  expect(banquets.getRow(2).values).toEqual([undefined,"2026-12-23","Happy Grill",1,123.45,"2027-01-02","Зал 1"]);
+  expect(banquets.getRow(2).values).toEqual([undefined,"2026-12-23","Happy Grill",1,123.45,"2027-01-02","Зал 1","Передоплата за банкет на майбутні місяці"]);
   expect(banquets.rowCount).toBe(3);
   expect(mocks.filters).toHaveBeenCalledWith("cash_collection_reports","organization_id","synthetic-org");
   expect(mocks.filters).not.toHaveBeenCalledWith("cash_collection_reports","report_date",expect.anything());

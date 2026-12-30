@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_EXPENSE_KEYS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionBlockHeading,COLLECTION_BLOCKS,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,collectionAmountsForDisplay,isCalculatedCollectionRow} from "@/lib/cash-collection";
+import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_EXPENSE_KEYS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionBlockHeading,COLLECTION_BLOCKS,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,collectionAmountsForDisplay,banquetReportRows, BANQUET_LABELS,isCalculatedCollectionRow} from "@/lib/cash-collection";
 const body={restaurantId:"00000000-0000-4000-8000-000000000001",reportDate:"2026-12-23",version:null,note:"",amounts:{turnover:"12 345,67",collected:"0",expenses:"-10.25"}};
 describe("cash collection",()=>{
  it("preserves reference order and independent amounts",()=>{expect(COLLECTION_ROWS[0].label).toBe("Виторг");expect(new Set(COLLECTION_KEYS).size).toBe(COLLECTION_KEYS.length);expect(collectionSchema.parse(body).amounts).toEqual({turnover:"12345.67",collected:"0",expenses:"-10.25"});});
@@ -254,4 +254,18 @@ it("sums only applicable block 4 expenses for display, not for storage or a seco
   expect(collectionAmountsForDisplay({taxi:"0"},"Kin Kao").block4_subtotal).toBe("0.00");
   expect(collectionAmountsForDisplay({taxi:"bad",music:"10"},"Kin Kao").block4_subtotal).toBeUndefined();
   expect(collectionAmountsForDisplay(input,"Їдальня №1")).toEqual(collectionAmountsWithTotals(input,"Їдальня №1"));
+});
+
+it("groups four banquet categories without changing legacy records or collection totals",()=>{
+ const legacy={amount:"20",banquetDate:"2027-01-01",note:"old"};
+ const typed={kind:"cash" as const,amount:"40",banquetDate:"2026-12-30",note:"cash"};
+ const entries=[legacy,typed];
+ expect(collectionSchema.parse({...body,banquetPrepayments:entries}).banquetPrepayments).toEqual(entries);
+ expect(collectionSchema.safeParse({...body,banquetPrepayments:[{...typed,kind:"invalid"}]}).success).toBe(false);
+ const rows=banquetReportRows([entries,[]],"2026-12-30");
+ expect(rows.map(row=>row.label)).toEqual([BANQUET_LABELS.future,BANQUET_LABELS.current,BANQUET_LABELS.cash,BANQUET_LABELS.card_mono]);
+ expect(rows[0].entries[0]).toEqual(legacy);
+ expect(rows[2].entries[0]).toEqual(typed);
+ expect(rows[1].entries[0]).toBeUndefined();
+ expect(banquetReportRows([[{...legacy,banquetDate:""}]],"2026-12-30").at(-1)?.label).toBe(BANQUET_LABELS.legacy);
 });
