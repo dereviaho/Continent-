@@ -69,6 +69,7 @@ export const CANTEEN_ROWS = [
 type CollectionRow = typeof COLLECTION_ROWS[number] | typeof CANTEEN_ROWS[number];
 const CANTEEN_KEYS = new Set<string>(CANTEEN_ROWS.map(row=>row.key));
 export const CANTEEN_ONLY_KEYS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","canteen_counter","canteen_kitchen_morning","canteen_kitchen_evening","canteen_corridor_morning","canteen_corridor_evening","vlad_office"] as const;
+export const CANTEEN_TURNOVER_ROWS = ["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","used_oil","vlad_office","glovo","bolt"] as const;
 export const CANTEEN_DEDUCTIONS = ["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt"] as const;
 
 // Keep old keys valid so historical reports cannot be lost by the new form.
@@ -135,8 +136,8 @@ export function collectionRowsFor(restaurantNames: string[]) {
 const normalizeAmount = (value: string) => value.trim().replace(/\s/g, "").replace(",", ".");
 export const amountSchema = z.string().transform(normalizeAmount).refine(v => /^-?\d{1,12}(\.\d{1,2})?$/.test(v));
 export const COLLECTION_DEDUCTIONS = ["cash_tov", "cash_fop", "card_tov", "card_fop", "vlad_office", "mono_tov", "mono_fop", "bank_tov", "bank_fop", "bolt", "glovo", "nanny", "gardener", "freelance_worker", "freelance_waiter", "music", "taxi", "purchase", "household_purchase", "blogger", "dj", "hookah"] as const;
-export function isCalculatedCollectionRow(key: string) {
-  return key === "turnover_subtotal" || key === "total" || key === "collected";
+export function isCalculatedCollectionRow(key: string, restaurantName = "") {
+  return key === "turnover_subtotal" || key === "total" || key === "collected" || (key === "turnover" && isCanteenCollection(restaurantName));
 }
 
 /** Preserve all independent amounts, and derive totals only from applicable rows.
@@ -152,16 +153,24 @@ export function collectionAmountsWithTotals(amounts: CollectionAmounts, restaura
   const hasTurnover = turnover !== undefined && Boolean(turnover.trim());
   const parsedTurnover = hasTurnover ? amountSchema.safeParse(turnover) : null;
   if (isCanteenCollection(restaurantName)) {
-    if (!parsedTurnover?.success) return result;
-    let total = new Decimal(parsedTurnover.data);
-    for (const key of CANTEEN_DEDUCTIONS) {
-      const raw=amounts[key];
+    // Turnover is derived from the eight payment/income rows, not supplied by
+    // the client. Meter readings and any historical unrelated fields are ignored.
+    delete result.turnover;
+    let gross = new Decimal(0);
+    let deductions = new Decimal(0);
+    let hasIncome = false;
+    for (const key of CANTEEN_TURNOVER_ROWS) {
+      const raw = amounts[key];
       if (!raw?.trim()) continue;
-      const parsed=amountSchema.safeParse(raw);
+      const parsed = amountSchema.safeParse(raw);
       if (!parsed.success) return result;
-      total=total.minus(parsed.data);
+      hasIncome = true;
+      gross = gross.plus(parsed.data);
+      if (CANTEEN_DEDUCTIONS.some(deduction => deduction === key)) deductions = deductions.plus(parsed.data);
     }
-    result.total=total.toFixed(2);
+    if (!hasIncome) return result;
+    result.turnover = gross.toFixed(2);
+    result.total = gross.minus(deductions).toFixed(2);
     return result;
   }
   const parsedService = amountSchema.safeParse(amounts.service?.trim() ? amounts.service : "0");

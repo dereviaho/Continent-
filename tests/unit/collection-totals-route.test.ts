@@ -86,12 +86,13 @@ it("exports a daily PDF without persisting historical amounts",async()=>{
 it("saves and exports the exact canteen form without changing other restaurants",async()=>{
  const body={restaurantId:restaurants[4].id,reportDate:day,version:null,note:"",amounts:{turnover:"10000",canteen_cash_1:"1234",canteen_cash_2:"500",canteen_card_1:"1000",canteen_card_2:"200",used_oil:"100",vlad_office:"123",glovo:"50",bolt:"20",canteen_kitchen_morning:"42",canteen_kitchen_evening:"43",canteen_corridor_morning:"44",canteen_corridor_evening:"45",total:"1"}};
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify(body)}),ctx)).status).toBe(200);
- expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...body.amounts,total:"8607.00"}}));
+ expect(mocks.write).toHaveBeenLastCalledWith(expect.objectContaining({amounts:{...body.amounts,turnover:"3227.00",total:"1834.00"}}));
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,restaurantId:restaurants[0].id})}),ctx)).status).toBe(422);
  expect((await POST(new NextRequest(url,{method:"POST",body:JSON.stringify({...body,amounts:{...body.amounts,service:"1"}})}),ctx)).status).toBe(422);
  const res=await GET(new NextRequest(url+"/export?day="+day+"&restaurant="+restaurants[4].id),ctx);
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await res.arrayBuffer());
  const rows=wb.worksheets[0];expect(rows.rowCount).toBe(16);
  expect(Array.from({length:14},(_,i)=>rows.getCell(i+3,1).value)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
- expect(rows.getCell(16,2).value).toBe(8607);
+ expect(rows.getCell(3,2).value).toBe(3227);
+ expect(rows.getCell(16,2).value).toBe(1834);
 });

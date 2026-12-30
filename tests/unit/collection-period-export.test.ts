@@ -21,7 +21,7 @@ beforeEach(()=>{
     saved(restaurants[0].id,"2026-12-23",{turnover:"5000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"0",total:"999"},"Перевірено"),
     saved(restaurants[1].id,"2026-12-24",{turnover:"7000",service:"100",blogger:"50",dj:"50",hookah:"400",expenses:"13",total:"999"}),
     saved(restaurants[0].id,"2026-12-25",{turnover:"1000",service:"0",expenses:"100"}),
-    saved(restaurants[2].id,"2026-12-24",{turnover:"7777",canteen_kitchen_morning:"100"}),
+    saved(restaurants[2].id,"2026-12-24",{turnover:"9999",canteen_cash_1:"7777",canteen_kitchen_morning:"100"}),
   ];
   reports[0].banquet_prepayments=[{amount:"123.45",banquetDate:"2027-01-02",note:"Зал 1"},{amount:"500",banquetDate:"2027-01-03",note:"Зал 2"}];
   mocks.access.mockResolvedValue({view:true,edit:true});

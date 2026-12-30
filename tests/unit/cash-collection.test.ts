@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,isCalculatedCollectionRow} from "@/lib/cash-collection";
+import {collectionSchema,CANTEEN_ROWS,CANTEEN_DEDUCTIONS,CANTEEN_TURNOVER_ROWS,COLLECTION_ROWS,COLLECTION_KEYS,COLLECTION_DEDUCTIONS,collectionRowsFor,collectionRowAppliesTo,collectionPermissions,collectionAmountsWithTotals,isCalculatedCollectionRow} from "@/lib/cash-collection";
 const body={restaurantId:"00000000-0000-4000-8000-000000000001",reportDate:"2026-12-23",version:null,note:"",amounts:{turnover:"12 345,67",collected:"0",expenses:"-10.25"}};
 describe("cash collection",()=>{
  it("preserves reference order and independent amounts",()=>{expect(COLLECTION_ROWS[0].label).toBe("виторг (к)");expect(new Set(COLLECTION_KEYS).size).toBe(COLLECTION_KEYS.length);expect(collectionSchema.parse(body).amounts).toEqual({turnover:"12345.67",collected:"0",expenses:"-10.25"});});
@@ -74,7 +74,7 @@ describe("automatic collection totals",()=>{
      expect(result.minibar).toBe("999");
    }
    expect(collectionAmountsWithTotals(amounts,"Rancho El Gaucho").total).toBe("9300.45");
-   expect(collectionAmountsWithTotals(amounts,"Їдальня №1").total).toBe("9970.55");
+   expect(collectionAmountsWithTotals(amounts,"Їдальня №1").total).toBe("999.00");
  });
  it("accepts newly added amounts in every restaurant without pre-filling anything",()=>{
    const keys=["gardener","freelance_worker","freelance_waiter","purchase","household_purchase"];
@@ -184,9 +184,9 @@ it("shows Влад офіс only in the canteen, and preserves its recorded amou
 
 it("deducts Влад офіс once only in the canteen and preserves other restaurant totals",()=>{
  const input={turnover:"1000",service:"100",card_fop:"50",vlad_office:"123.45",expenses:"10"};
- expect(collectionAmountsWithTotals(input,"Їдальня №1")).toMatchObject({total:"876.55",vlad_office:"123.45"});
+ expect(collectionAmountsWithTotals(input,"Їдальня №1")).toMatchObject({turnover:"123.45",total:"0.00",vlad_office:"123.45"});
  for(const restaurant of ["Happy Grill","Kin Kao","Kolyba Hause","Rancho El Gaucho"])expect(collectionAmountsWithTotals(input,restaurant)).toMatchObject({total:"850.00",collected:"840.00"});
- expect(collectionAmountsWithTotals({turnover:"1000"},"Їдальня №1").total).toBe("1000.00");
+ expect(collectionAmountsWithTotals({turnover:"1000"},"Їдальня №1").total).toBeUndefined();
 });
 
 it("uses precisely the canteen rows and its own automatic total",()=>{
@@ -195,8 +195,8 @@ it("uses precisely the canteen rows and its own automatic total",()=>{
  expect(CANTEEN_ROWS.map(row=>row.label)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
  expect(CANTEEN_DEDUCTIONS).toEqual(["canteen_card_1","canteen_card_2","vlad_office","glovo","bolt"]);
  const input={turnover:"10000",canteen_cash_1:"2000",canteen_cash_2:"500",canteen_card_1:"1500.10",canteen_card_2:"1000",used_oil:"100",vlad_office:"300",glovo:"400",bolt:"200",canteen_kitchen_morning:"25",canteen_kitchen_evening:"30",canteen_corridor_morning:"50",canteen_corridor_evening:"70",total:"999"};
- expect(collectionAmountsWithTotals(input,name)).toEqual({...input,total:"6599.90"});
- expect(collectionAmountsWithTotals({...input,service:"100",expenses:"200",taxi:"300",collected:"1"},name)).toMatchObject({total:"6599.90",service:"100",expenses:"200"});
+ expect(collectionAmountsWithTotals(input,name)).toEqual({...input,turnover:"6000.10",total:"2600.00"});
+ expect(collectionAmountsWithTotals({...input,service:"100",expenses:"200",taxi:"300",collected:"1"},name)).toMatchObject({turnover:"6000.10",total:"2600.00",service:"100",expenses:"200"});
  expect(collectionAmountsWithTotals({},name)).toEqual({});
  expect(collectionAmountsWithTotals({turnover:"100",canteen_card_1:"bad"},name).total).toBeUndefined();
  expect(collectionSchema.parse({...body,amounts:input}).amounts).toEqual(input);
@@ -204,4 +204,19 @@ it("uses precisely the canteen rows and its own automatic total",()=>{
   expect(collectionRowAppliesTo("canteen_kitchen_morning",n)).toBe(false);
   expect(collectionAmountsWithTotals({turnover:"100",canteen_card_1:"50",canteen_kitchen_morning:"100"},n).total).toBe("100.00");
  }
+});
+
+it("derives canteen turnover only from eight amounts, stays blank before entry, and leaves meters out",()=>{
+ const name="Їдальня №1";
+ expect(CANTEEN_TURNOVER_ROWS).toEqual(["canteen_cash_1","canteen_cash_2","canteen_card_1","canteen_card_2","used_oil","vlad_office","glovo","bolt"]);
+ expect(isCalculatedCollectionRow("turnover",name)).toBe(true);
+ expect(isCalculatedCollectionRow("turnover","Happy Grill")).toBe(false);
+ expect(collectionAmountsWithTotals({turnover:"999",canteen_kitchen_morning:"123"},name)).toEqual({canteen_kitchen_morning:"123"});
+ expect(collectionAmountsWithTotals({canteen_cash_1:"0"},name)).toEqual({canteen_cash_1:"0",turnover:"0.00",total:"0.00"});
+ const input={canteen_cash_1:"12,34",canteen_cash_2:"0.06",canteen_card_1:"7.10",canteen_card_2:"0.25",used_oil:"1",vlad_office:"2",glovo:"3",bolt:"4",canteen_corridor_evening:"999",turnover:"9999"};
+ const result=collectionAmountsWithTotals(input,name);
+ expect(result).toEqual({...input,turnover:"29.75",total:"13.40"});
+ expect(collectionAmountsWithTotals(result,name)).toEqual(result);
+ expect(collectionAmountsWithTotals({...input,used_oil:"bad"},name).turnover).toBeUndefined();
+ expect(input.turnover).toBe("9999");
 });

@@ -26,7 +26,8 @@ it("exports precisely the canteen row order, counter and net total",async()=>{
  const def=collectionPdfDefinition([canteen],[saved]);
  const table=(def.content as ContentTable[])[1].table.body;
  expect(table.slice(1).map(row=>(row[0] as {text:string}).text)).toEqual(["Выторг","Наличные касса 1","Наличные касса 2","К/К касса 1","К/К касса 2","Масло","Влад офіс","Глово Б/н","Болт Б/н","Утро счётчик кухня","Вечер счётчик кухня","Утро счётчик коридор","Вечер счётчик коридор","Всього"]);
- expect(table.at(-1)?.[1]).toMatchObject({text:"715,00"});
+ expect(table[1][1]).toMatchObject({text:"945,00"});
+ expect(table.at(-1)?.[1]).toMatchObject({text:"660,00"});
  expect(table.slice(-5,-1).map(row=>(row[1] as {text:string}).text)).toEqual(["123,00","140,00","150,00","200,00"]);
  const bytes=await collectionPdf([canteen],[saved]);expect(bytes.subarray(0,5).toString()).toBe("%PDF-");
 });

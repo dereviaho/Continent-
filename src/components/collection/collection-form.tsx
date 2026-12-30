@@ -56,7 +56,7 @@ export function CollectionForm({ canEdit, organizationId, restaurantId, restaura
           </>}
           <tr className={cn(kind==="subtotal"&&"bg-slate-100",kind==="total"&&"border-t-2 font-semibold")}>
             <th scope="row" className="break-words border-b border-r border-line px-3 py-1.5 text-left font-medium" aria-label={collectionCell(row)}>{row.label}</th>
-            <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={calculated[row.key]??""} onChange={e=>change(row.key,e.target.value)} readOnly={isCalculatedCollectionRow(row.key)} disabled={busy||!canEdit} className={cn("h-9 text-right tabular",isCalculatedCollectionRow(row.key)&&"bg-slate-100 font-semibold")} placeholder="—" /></td>
+            <td className="border-b border-line p-1.5"><Input aria-label={collectionCell(row)} inputMode="decimal" value={calculated[row.key]??""} onChange={e=>change(row.key,e.target.value)} readOnly={isCalculatedCollectionRow(row.key,restaurantName)} disabled={busy||!canEdit} className={cn("h-9 text-right tabular",isCalculatedCollectionRow(row.key,restaurantName)&&"bg-slate-100 font-semibold")} placeholder="—" /></td>
           </tr></Fragment>;
         })}</tbody>
       </table>
