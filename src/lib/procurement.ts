@@ -116,3 +116,30 @@ export function splitProcurementByMethod(groups:ProcurementGroup[]){
 export function procurementRowVisible(row:ProcurementRow,entry:Entry|undefined,showHidden=false){
  return !row.hidden||showHidden||!!entry&&Object.values(entry).some(v=>typeof v==="string"&&v.trim()!=="");
 }
+
+/** Restaurant admins can submit and receive only these request fields. Never
+ * serialize raw catalogue/order snapshots to their client. */
+export const PROC_ADMIN_FIELDS = ["quantity","balance","note","customName"] as const;
+const adminFields=new Set<string>(PROC_ADMIN_FIELDS);
+export function procurementAdminEntryAllowed(entries:Entries){
+ return Object.values(entries).every(entry=>Object.keys(entry).every(key=>adminFields.has(key)));
+}
+export function procurementAdminCatalogs(catalogs:ProcurementCatalog[]):ProcurementCatalog[]{
+ return catalogs.map(c=>({id:c.id,position:c.position,title:c.title,rows:c.rows.map(r=>({
+  row:r.row,name:r.name,profitCode:r.profitCode,averageWeight:r.averageWeight,unit:r.unit,hidden:r.hidden,supplier:"",kg:""
+ }))}));
+}
+export function procurementAdminOrders(orders:ProcurementOrder[]):ProcurementOrder[]{
+ return orders.map(o=>({catalog_id:o.catalog_id,version:o.version,entries:Object.fromEntries(Object.entries(o.entries).flatMap(([row,e])=>{
+  const fields=Object.fromEntries(Object.entries(e).filter(([key])=>adminFields.has(key)));
+  return Object.keys(fields).length?[[row,fields]]:[];
+ }))}));
+}
+export function procurementAdminExportRows(catalogs:ProcurementCatalog[],orders:ProcurementOrder[]){
+ const byCatalog=new Map(orders.map(o=>[o.catalog_id,o.entries]));
+ return catalogs.flatMap(c=>c.rows.flatMap(r=>{
+  const e=byCatalog.get(c.id)?.[String(r.row)];
+  if(!e?.quantity||!Number.isFinite(Number(e.quantity))||Number(e.quantity)<=0)return [];
+  return [{category:c.title,profitCode:r.profitCode,name:r.name.trim()||e.customName||"—",averageWeight:r.averageWeight,unit:r.unit,quantity:e.quantity,balance:e.balance??"",note:e.note??""}];
+ }));
+}

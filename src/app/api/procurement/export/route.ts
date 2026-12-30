@@ -1,11 +1,13 @@
 import { getProcurementAccess } from "@/lib/procurement-access";
 import { apiRoute, ApiError, dbError } from "@/lib/api";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { validInvoiceExportDay } from "@/lib/invoice-export-date";
-import { groupProcurement, type ProcurementCatalog,type ProcurementOrder,type ProcurementGroup } from "@/lib/procurement";
+import { groupProcurement,procurementAdminExportRows, type ProcurementCatalog,type ProcurementOrder,type ProcurementGroup } from "@/lib/procurement";
 import { loadProcurementSuppliers,loadProcurementObservations } from "@/lib/procurement-supplier-data";
 import {procurementNetworkPdf,applyMarketEstimate} from "@/lib/procurement-network-pdf";
 import {loadMarketRows} from "@/lib/market-procurement.server";
+import { procurementAdminPdf } from "@/lib/procurement-admin-pdf";
 import { procurementPdf } from "@/lib/procurement-pdf";
 import { consolidateProcurement,priceProcurement } from "@/lib/procurement-prices";
 import { z } from "zod";
@@ -24,6 +26,20 @@ export const GET=apiRoute({capability:"manageProcurement"},async(req,{session})=
  const restaurants=await restaurantQuery;
  if(restaurants.error)dbError(restaurants.error);
  if(!restaurants.data?.length)throw new ApiError(404,"not_found");
+ if(session.role==="restaurant_admin"){
+  const restaurant=restaurants.data[0];
+  const readDb=createAdminClient();
+  const [catalogs,orders]=await Promise.all([
+   readDb.from("procurement_catalogs").select("id,position,title,rows").eq("organization_id",session.organizationId).eq("restaurant_id",restaurant.id).order("position"),
+   readDb.from("procurement_orders").select("catalog_id,entries,version").eq("organization_id",session.organizationId).eq("restaurant_id",restaurant.id).eq("order_date",day)
+  ]);
+  if(catalogs.error)dbError(catalogs.error);
+  if(orders.error)dbError(orders.error);
+  const rows=procurementAdminExportRows(catalogs.data as ProcurementCatalog[],orders.data as ProcurementOrder[]);
+  if(!rows.length)throw new ApiError(422,"procurement_empty");
+  const pdf=await procurementAdminPdf(restaurant.name,day,rows);
+  return new Response(new Uint8Array(pdf),{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="procurement-'+day+'.pdf"',"Cache-Control":"private, no-store"}});
+ }
  const lists:ProcurementGroup[][]=[];
  for(const restaurant of restaurants.data){
   const [catalogs,orders]=await Promise.all([

@@ -12,9 +12,10 @@ import { formatMoney,formatNumber } from "@/lib/money";
 type Draft={entries:Entries;version:number|null;dirty:boolean};
 const inputStyle="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-2 text-sm";
 const buttonStyle="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium disabled:opacity-50";
-const fields=["quantity","balance","consumption","note"] as const;
-export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,suppliers=[],analysis={},supplierError=false,historyError=false,request=null,progress={},receiptError=false,canMarkOrdered=false,canExportAll=false}:{restaurants:{id:string;name:string}[];restaurantId:string;day:string;catalogs:ProcurementCatalog[];orders:ProcurementOrder[];suppliers?:ProcurementSupplier[];analysis?:SupplierAnalysis;supplierError?:boolean;historyError?:boolean;request?:ProcurementRequest|null;progress?:RequestProgress;receiptError?:boolean;canMarkOrdered?:boolean;canExportAll?:boolean}){
+const allFields=["quantity","balance","consumption","note"] as const;
+export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,suppliers=[],analysis={},supplierError=false,historyError=false,request=null,progress={},receiptError=false,canMarkOrdered=false,canExportAll=false,restricted=false}:{restaurants:{id:string;name:string}[];restaurantId:string;day:string;catalogs:ProcurementCatalog[];orders:ProcurementOrder[];suppliers?:ProcurementSupplier[];analysis?:SupplierAnalysis;supplierError?:boolean;historyError?:boolean;request?:ProcurementRequest|null;progress?:RequestProgress;receiptError?:boolean;canMarkOrdered?:boolean;canExportAll?:boolean;restricted?:boolean}){
  const {t,locale}=useT();
+ const fields=restricted?allFields.filter(k=>k!=="consumption"):allFields;
  const router=useRouter();
  const [localRequest,setLocalRequest]=useState<ProcurementRequest|null>(null);
  const placed=request??localRequest;
@@ -67,7 +68,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   window.addEventListener("beforeunload",warning);return()=>window.removeEventListener("beforeunload",warning);
  },[dirty]);
  const catalog=catalogs.find(c=>c.id===tab);
- const rows=useMemo(()=>catalog?.rows.map(r=>({...r,hidden:visibilityOverrides[tab+":"+r.row]??r.hidden})).filter(r=>procurementRowVisible(r,drafts[tab]?.entries[String(r.row)],showHidden&&canExportAll)&&(!search.trim()||[r.name,r.supplier,r.profitCode,drafts[tab]?.entries[String(r.row)]?.customName,supplierDirectory.get(drafts[tab]?.entries[String(r.row)]?.supplierId??"")?.name].some(v=>v?.toLowerCase().includes(search.trim().toLowerCase()))))??[],[catalog,search,drafts,tab,supplierDirectory,visibilityOverrides,showHidden,canExportAll]);
+ const rows=useMemo(()=>catalog?.rows.map(r=>({...r,hidden:visibilityOverrides[tab+":"+r.row]??r.hidden})).filter(r=>procurementRowVisible(r,drafts[tab]?.entries[String(r.row)],showHidden&&canExportAll)&&(!search.trim()||[r.name,r.profitCode,drafts[tab]?.entries[String(r.row)]?.customName,...(restricted?[]:[r.supplier,supplierDirectory.get(drafts[tab]?.entries[String(r.row)]?.supplierId??"")?.name])].some(v=>v?.toLowerCase().includes(search.trim().toLowerCase()))))??[],[catalog,search,drafts,tab,supplierDirectory,visibilityOverrides,showHidden,canExportAll,restricted]);
  const hiddenCount=catalog?.rows.filter(r=>visibilityOverrides[hiddenKey(tab,r.row)]??r.hidden).length??0;
  async function toggleVisibility(r:ProcurementRow){
   if(!canMarkOrdered||visibilityBusy||busy)return;
@@ -80,6 +81,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
   return <div className="mt-1 flex flex-wrap items-center gap-2">{r.hidden&&<span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">{locale==="ru"?"Скрыт в каталоге":"Приховано в каталозі"}</span>}{canMarkOrdered&&<button type="button" disabled={busy||visibilityBusy!==null} onClick={()=>toggleVisibility(r)} className="rounded border border-line px-2 py-1 text-xs font-medium disabled:opacity-50">{r.hidden?(locale==="ru"?"Показать товар":"Показати товар"):(locale==="ru"?"Скрыть товар":"Приховати товар")}</button>}</div>;
  }
  function update(row:number,key:keyof Entry,value:string){
+  if(restricted&&(key==="supplierId"||key==="purchaseMethod"||key==="consumption"))return;
   setMessage("");setError("");
   setDrafts(old=>{const d=old[tab];return {...old,[tab]:{...d,dirty:true,entries:{...d.entries,[row]:{...d.entries[row],[key]:value}}}}});
  }
@@ -153,7 +155,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    {item.state==="missing"&&<div>{t("procurement.remaining",{n:formatNumber(item.remaining,locale,4),unit:r.unit})}</div>}
   </div>;
  }
- function field(r:ProcurementRow,key:typeof fields[number]|"customName",layout:"desktop"|"mobile"){
+ function field(r:ProcurementRow,key:typeof allFields[number]|"customName",layout:"desktop"|"mobile"){
   const issue=fieldIssues.get(issueKey(String(r.row),key));
   const id="procurement-"+tab+"-"+r.row+"-"+key+"-"+layout+"-error";
   return <span className="block">
@@ -211,7 +213,7 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    {!hint&&!historyError&&!supplierError&&<div className="text-xs text-muted">{t("procurement.noComparableHistory")}</div>}
   </div>;
  }
- const label=(key:typeof fields[number])=>t(key==="note"?"common.comment":"procurement."+key);
+ const label=(key:typeof allFields[number])=>t(key==="note"?"common.comment":"procurement."+key);
  return <div className="space-y-4">
   <form method="get" action="/procurement" className="flex flex-wrap items-end gap-2" onSubmit={e=>{if(dirty&&!window.confirm(t("procurement.unsaved")))e.preventDefault();}}>
    <label className="text-xs text-muted">{t("nav.restaurants")}<select name="restaurant" defaultValue={restaurantId} className="block min-h-10 rounded-xl border border-line bg-white px-3 text-sm">{restaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
@@ -219,9 +221,9 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    <button disabled={busy} className={buttonStyle}>{t("common.open")}</button>
   </form>
   {!catalogs.length?<p className="rounded-xl bg-white p-4 text-sm">{t("procurement.noCatalog")}</p>:<>
-   <p className="text-sm text-muted">{t("procurement.instructions")}</p>
-   <p className="text-xs text-muted">{t("procurement.historyExplanation")}</p>
-   <p className="text-sm text-muted">М — онлайн-закупівля, Л — закупівля за готівку. Для М/Л оберіть спосіб.</p>
+   <p className="text-sm text-muted">{restricted?(locale==="ru"?"Заполните нужные позиции. PDF содержит только заказанные товары.":locale==="en"?"Fill in the items you need. PDF includes ordered items only.":"Заповніть потрібні позиції. PDF містить лише замовлені товари."):t("procurement.instructions")}</p>
+   {!restricted&&<><p className="text-xs text-muted">{t("procurement.historyExplanation")}</p>
+   <p className="text-sm text-muted">М — онлайн-закупівля, Л — закупівля за готівку. Для М/Л оберіть спосіб.</p></>}
    {canExportAll&&<label className="flex w-fit items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm"><input type="checkbox" checked={showHidden} onChange={e=>setShowHidden(e.target.checked)}/>{locale==="ru"?"Показать скрытые":"Показати приховані"} ({hiddenCount})</label>}
    {canMarkOrdered&&<p className="text-xs text-muted">{locale==="ru"?"Скрытие относится только к выбранному ресторану. Сохранённые позиции и оформленные заказы остаются.":"Приховування стосується тільки обраного ресторану. Збережені позиції та оформлені замовлення залишаються."}</p>}
    {placed&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm"><div className="font-semibold text-emerald-900">{t("procurement.marked")}</div><div>{t("procurement.receiptExplanation")}</div></div>}
@@ -231,18 +233,18 @@ export function ProcurementForm({restaurants,restaurantId,day,catalogs,orders,su
    <div className="flex flex-wrap items-center gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("common.search")} className="min-w-40 flex-1 rounded-xl border border-line bg-white p-3 text-sm"/><span className="text-sm text-muted">{t("procurement.quantityCount",{n:ordered})}</span></div>
    {issueCount>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800"><span>{t("procurement.errorCount",{n:issueCount})}</span><button type="button" onClick={focusFirstIssue} disabled={busy} className="rounded-lg border border-red-400 px-3 py-2 font-medium">{t("procurement.firstError")}</button></div>}
    {currentIssues.some(issue=>issue.field===null||issue.reason==="unexpectedName")&&<p role="alert" className="text-sm text-red-700">{t("procurement.unknownRow")}</p>}
-   <div className="hidden overflow-x-auto rounded-xl border border-line bg-white lg:block"><table className="w-full min-w-[1080px] border-collapse text-sm">
-    <thead><tr className="bg-canvas text-left">{["procurement.supplier","common.name","procurement.weight","procurement.kg","procurement.unit",...fields.map(k=>k==="note"?"common.comment":"procurement."+k)].map((key,i)=><th key={key} className="border-b border-line p-2">{i===1?<>{t(key)} / Profit</>:t(key)}</th>)}</tr></thead>
+   <div className="hidden overflow-x-auto rounded-xl border border-line bg-white lg:block"><table className={"w-full border-collapse text-sm "+(restricted?"min-w-[700px]":"min-w-[1080px]")}>
+    <thead><tr className="bg-canvas text-left">{[...(!restricted?["procurement.supplier"]:[]),"common.name","procurement.weight",...(!restricted?["procurement.kg"]:[]),"procurement.unit",...fields.map(k=>k==="note"?"common.comment":"procurement."+k)].map(key=><th key={key} className="border-b border-line p-2">{key==="common.name"?<>{t(key)} / Profit</>:t(key)}</th>)}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.row} className={"border-b border-line last:border-0 "+rowColor(r)}>
-     <td className="min-w-48 p-2">{supplierField(r,"desktop")}</td><td className="min-w-48 p-2">{r.name.trim()||field(r,"customName","desktop")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div>{visibilityControl(r)}{receiptBadge(r)}</td>
-     <td className="p-2">{r.averageWeight||"—"}</td><td className="p-2">{methodField(r)}</td><td className="p-2">{r.unit||"—"}</td>
+     {!restricted&&<td className="min-w-48 p-2">{supplierField(r,"desktop")}</td>}<td className="min-w-48 p-2">{r.name.trim()||field(r,"customName","desktop")}<div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div>{visibilityControl(r)}{receiptBadge(r)}</td>
+     <td className="p-2">{r.averageWeight||"—"}</td>{!restricted&&<td className="p-2">{methodField(r)}</td>}<td className="p-2">{r.unit||"—"}</td>
      {fields.map(k=><td key={k} className={k==="note"?"min-w-32 p-1":"w-24 p-1"}>{field(r,k,"desktop")}</td>)}
     </tr>)}</tbody></table></div>
    <div className="space-y-2 lg:hidden">{rows.map(r=><div key={r.row} className={"rounded-xl border border-line p-3 "+(rowColor(r)||"bg-white")}>
-     <div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div><div className="mt-1">{supplierField(r,"mobile")}</div>
+     <div className="text-xs text-muted">{r.profitCode||t("procurement.missing")}</div>{!restricted&&<div className="mt-1">{supplierField(r,"mobile")}</div>}
      <div className="my-1 font-medium">{r.name.trim()||field(r,"customName","mobile")}</div>{visibilityControl(r)}{receiptBadge(r)}
-     <p className="text-xs text-muted">{t("procurement.weight")}: {r.averageWeight||"—"} · {t("procurement.unit")}: {r.unit||"—"}</p><div className="mt-1 text-xs text-muted">М/Л: {methodField(r)}</div>
-     <div className="mt-2 grid grid-cols-3 gap-2">{fields.map(k=><label key={k} className={"text-xs text-muted "+(k==="note"?"col-span-3":"")}>{label(k)}{field(r,k,"mobile")}</label>)}</div>
+     <p className="text-xs text-muted">{t("procurement.weight")}: {r.averageWeight||"—"} · {t("procurement.unit")}: {r.unit||"—"}</p>{!restricted&&<div className="mt-1 text-xs text-muted">М/Л: {methodField(r)}</div>}
+     <div className={"mt-2 grid gap-2 "+(restricted?"grid-cols-2":"grid-cols-3")}>{fields.map(k=><label key={k} className={"text-xs text-muted "+(k==="note"?(restricted?"col-span-2":"col-span-3"):"")}>{label(k)}{field(r,k,"mobile")}</label>)}</div>
    </div>)}</div>
    <div className="sticky bottom-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 lg:bottom-2">
     {!placed&&<button disabled={!dirty||busy||locked} onClick={()=>submit(false)} className={buttonStyle}>{busy?t("common.saving"):t("procurement.saveAll")}</button>}
